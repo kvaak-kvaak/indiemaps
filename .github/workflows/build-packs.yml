@@ -116,8 +116,8 @@ jobs:
       - name: Commit dead-domain cache
         if: always()
         run: |
-          git config user.name "pack-builder"
-          git config user.email "pack-builder@users.noreply.github.com"
+          git config user.name "kvaak-kvaak"
+          git config user.email "322920071+kvaak-kvaak@users.noreply.github.com"
           mkdir -p data/dead-domains
           git add data/dead-domains/ || true
           git diff --cached --quiet || (git commit -m "pack builder: dead-domain cache [skip ci]" && git push) || true
