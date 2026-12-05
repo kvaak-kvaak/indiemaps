@@ -68,7 +68,7 @@ def markdown(s, key):
     p = s['places']
     lines = [f"# Build report: {s['region']}", '', '## Sources', '', '| Source | Date | Rows | Notes |', '|---|---|---|---|']
     for name, snap in s['snapshots'].items():
-        note = snap.get('error') or snap.get('release') or snap.get('run') or ''
+        note = snap.get('error') or snap.get('note') or snap.get('release') or snap.get('run') or ''
         lines.append(f"| {name} | {snap.get('date', '')} | {snap.get('rows', '')} | {note} |")
     lines += ['', '## Places', '', f"- In the region: **{p['in_region']}** ({p['halo_dropped']} in the halo belong to neighbours).",
               f"- Anchored on: {p['by_anchor']}", f"- Status: {p['by_status']}",

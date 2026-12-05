@@ -39,6 +39,12 @@ jobs:
         with:
           path: cache/atp/*.parquet
           key: atp-GB-${{ steps.atp.outputs.run }}
+      - name: OSM extracts, last good kept for fallback
+        uses: actions/cache@v4
+        with:
+          path: cache/osm/*.osm.pbf
+          key: osm-${{ env.REGION }}-${{ github.run_id }}
+          restore-keys: osm-${{ env.REGION }}-
       - name: tippecanoe (pinned, built once)
         uses: actions/cache@v4
         with:

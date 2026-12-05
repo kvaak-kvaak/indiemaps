@@ -71,10 +71,21 @@ def fetch(region, cache, out):
     tmp.mkdir(parents=True, exist_ok=True)
     parts, extracts = [], []
     for ex in region['geofabrik']:
-        pbf = download(f'https://download.geofabrik.de/{ex}-latest.osm.pbf', Path(cache) / 'osm' / (ex.replace('/', '_') + '.osm.pbf'))
+        pbf = Path(cache) / 'osm' / (ex.replace('/', '_') + '.osm.pbf')
+        fallback = None
+        try:
+            new = pbf.with_suffix('.new')
+            new.unlink(missing_ok=True)
+            download(f'https://download.geofabrik.de/{ex}-latest.osm.pbf', new).replace(pbf)
+        except Exception as e:
+            # A failed fetch keeps the last good extract, and the report says so (PLAN 5.1).
+            if not pbf.exists():
+                raise
+            fallback = f'{type(e).__name__}: {e}'
         stamp = run(['osmium', 'fileinfo', '-g', 'header.option.osmosis_replication_timestamp', str(pbf)])
         sha = hashlib.sha256(pbf.read_bytes()).hexdigest()
-        extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha))
+        extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha,
+                             **({'fallback': fallback} if fallback else {})))
         part = tmp / (ex.replace('/', '_') + '.pbf')
         run(['osmium', 'extract', '-b', f'{w},{s},{e},{n}', '-s', 'smart', str(pbf), '-o', str(part), '--overwrite'])
         parts.append(part)
@@ -97,5 +108,8 @@ def fetch(region, cache, out):
     for x in tmp.iterdir():
         x.unlink()
     tmp.rmdir()
-    return dict(source='osm', licence=LICENCE, rows=len(rows), extracts=extracts,
-                date=min(x['replication'] for x in extracts)[:10])
+    out = dict(source='osm', licence=LICENCE, rows=len(rows), extracts=extracts,
+               date=min(x['replication'] for x in extracts)[:10])
+    if any('fallback' in x for x in extracts):
+        out['note'] = 'download failed; last good extract used'
+    return out
