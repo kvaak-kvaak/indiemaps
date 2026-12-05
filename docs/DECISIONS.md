@@ -1,0 +1,104 @@
+# Decisions
+
+Numbered, one paragraph each, append-only. A decision that changes gets a
+new entry that names the one it replaces.
+
+**D1 (4 Dec 2026). No crawling or bulk pulls on the user's computer.**
+Website crawlers, chain locators, register downloads, OSM and Overture
+extracts and address dumps run only on GitHub Actions runners. Local work
+is code, tests, and analysis of files already on disk. Reason: the user's
+home IP gets flagged for bot behaviour.
+
+**D2 (4 Dec 2026). One new builder in a new folder.** The work starts again
+in `~/Documents/indiemaps-builder`. OG (`~/Documents/indiemaps`), Fresh
+(`~/Documents/indiemaps-fresh-southend/...`) and the address builder are
+kept unchanged, as reference and for checking results. Nothing is deleted
+until Phase 5.
+
+**D3 (4 Dec 2026). Matching is measured against an answer key.** OSM's
+`fhrs:id` links score the FSA→OSM matcher on every build. The rules in
+`research/name-matching/REPORT.md` are the starting spec. Same premises
+with a different name is turnover evidence, never a match.
+
+**D4 (4 Dec 2026). The review-site dump is used, reduced.** The user
+obtained it where it was listed as public domain. The original licence
+can't be verified, so the builder takes only what a research reading
+needs:
+- two recommendation badges (D5);
+- attribute facts that are still likely to hold: cuisines, place kinds,
+  diets (vegetarian, vegan, gluten-free, halal, kosher), price level,
+  meals, dishes, wheelchair access, outdoor seating, highchairs,
+  playground, dog-friendly, live music, alcohol served, reservations,
+  parking.
+
+Not kept:
+- review counts, percentages, averages, text and rankings;
+- awards;
+- the dump's own row id; places are identified by GERS and OSM ids;
+- fields judged too changeable since the dump was made: takeout,
+  delivery, wifi, television, waterfront, beach, drive thru, BYOB,
+  private dining, cash only, card payments, gift cards and "quick bites".
+
+Everything from the dump stays in its own namespace and is never written
+to OSM. Cut: `research/reviews/cut_v2.py`.
+
+**D5 (4 Dec 2026). Recommendations are two badges, nothing else.** For
+each place, take the share of reviews rated excellent or very good, and
+its 95% one-sided Wilson lower bound:
+- **Highly recommended** when the bound is at least 0.90;
+- **Recommended** when the bound is at least 0.80;
+- otherwise nothing.
+
+No percentage, review count or "fewer than 5 reviews" line is shown. UK and
+Finland: 7,566 highly recommended (4.3% of places) and 25,256 recommended
+(14.2%). Replaces OG's `positive-share-display-v1` and Fresh's
+`weighted-5step-v1`.
+
+**D6 (5 Dec 2026). The review dump is the least trusted source and only
+fills gaps.** Each field is decided on its own: opening hours, cuisines,
+each diet key, each amenity key and price level. A field the dump
+carries is used only when OSM, ATP and every other current source (the
+website crawler, Servicemap, official registers) lack it. It never adds
+to, overrides or merges with a value from a better source: if OSM has
+`cuisine=indian`, the dump's cuisines are not added. Badges (D7) are the
+one thing only the dump provides, until fresher ratings exist.
+
+**D7 (5 Dec 2026), replaces D5. Three badges.** Same input as D5: the 95%
+one-sided Wilson lower bound on the share of reviews rated excellent or
+very good.
+
+| Badge | Lower bound | UK + FI places |
+|---|---|---|
+| Highly recommended | ≥ 0.90 | 4.3% |
+| Recommended | ≥ 0.80 | 14.2% |
+| Okay | ≥ 0.65 | 23.0% |
+| No badge | below | 58.5% |
+
+No percentage or count is shown. An Okay badge needs at least 6 reviews if
+all are positive, 78% positive at 50 reviews, or 71% at 200. Across all 24
+countries the shares are 1.9%, 8.0% and 15.9%.
+
+**D8 (5 Dec 2026). Region order and cadence.** Areas are built in this
+order: Southend → Greater London and Essex → South-east England →
+Helsinki → rest of Finland and the UK → Europe.
+- The build runs weekly from the first publish.
+- Unattended running is proved by four green weekly cycles in a row,
+  replacing the plan's two monthly cycles.
+- Both apps switch to the new manifest once Helsinki is in, so nothing
+  shown today is lost.
+- Until the Kartat reader for the country-wide files exists, areas ship in
+  Fresh's per-area format.
+
+Dates: `ROADMAP.md`.
+
+**D9 (5 Dec 2026). Repo: reuse `kvaak-kvaak/indiemaps` (public).**
+- OG's last state is tagged `og-final`. Its releases `pois-2026-Q3` and
+  `pois-2026-Q4` stay, because Android Kartat v14 reads them.
+- The builder lives on branch `builder`, with its own history. `main`
+  still holds OG, so the local OG folder and anything reading OG's `main`
+  keep working.
+- Scheduled workflows only run from the default branch. When the first
+  one is needed (step 1), `builder` becomes `main` and OG moves to
+  branch `og`. That swap will be asked for first.
+- Code licence: open until the fork-or-own decision in step 1. Forking
+  Almanac means AGPL-3.0.
