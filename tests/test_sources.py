@@ -117,7 +117,7 @@ def test_osm_mirrors_and_refetch_age():
     import datetime
     assert osm.mirrors('europe/united-kingdom/england/essex') == [
         'https://download.geofabrik.de/europe/united-kingdom/england/essex-latest.osm.pbf',
-        'https://download.openstreetmap.fr/extracts/europe/united_kingdom/england/essex.osm.pbf']
+        'https://download.openstreetmap.fr/extracts/europe/united_kingdom/england/essex-latest.osm.pbf']
     now = datetime.datetime(2026, 12, 5, 12, tzinfo=datetime.timezone.utc)
     assert osm.age_hours('2026-12-04T21:00:00Z', now) == 15
     assert osm.age_hours('', now) == float('inf')
