@@ -39,8 +39,23 @@ jobs:
         with:
           path: cache/atp/*.parquet
           key: atp-GB-${{ steps.atp.outputs.run }}
-      - name: Fetch and build
-        run: python -m builder.run --region "$REGION" --fetch --out out --cache cache
+      - name: tippecanoe (pinned, built once)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/tippecanoe-build
+          key: tippecanoe-linux-68ab8dcc229f95b8b25877697d5e8d66783af503
+      - name: Put tippecanoe on the path
+        run: |
+          if [ ! -x /tmp/tippecanoe-build/tippecanoe ]; then
+            git clone -q https://github.com/felt/tippecanoe.git /tmp/tippecanoe-build
+            git -C /tmp/tippecanoe-build checkout -q 68ab8dcc229f95b8b25877697d5e8d66783af503
+            make -s -C /tmp/tippecanoe-build -j4 > /dev/null
+          fi
+          echo /tmp/tippecanoe-build >> "$GITHUB_PATH"
+      - name: Fetch, build and package
+        run: |
+          python -m builder.run --region "$REGION" --fetch --out out --cache cache \
+            --package "https://github.com/${{ github.repository }}/releases/download/build-$REGION-${{ github.run_number }}/"
       - name: Report
         if: always()
         run: |
@@ -52,3 +67,31 @@ jobs:
           name: ${{ env.REGION }}-build
           path: out/
           retention-days: 14
+
+  # One immutable release per build; then the test manifest moves to it in one step.
+  # Runs only when the build and its named cases passed.
+  publish:
+    needs: region
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      REGION: ${{ inputs.region || 'southend' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.REGION }}-build
+          path: out
+      - name: Release the app files
+        run: |
+          TAG="build-$REGION-${{ github.run_number }}"
+          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
+            --title "$REGION build ${{ github.run_number }} (new builder test)" --notes-file out/report.md \
+            out/app/*.pmtiles out/app/*.db.gz out/report.md out/report.json out/positions-review.geojson out/positions-review.csv
+      - name: Move the test manifest
+        run: |
+          gh release view test-manifest -R "${{ github.repository }}" > /dev/null 2>&1 || \
+            gh release create test-manifest -R "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
+              --title "Test manifest (new builder)" --notes "Kartat test channel. Points at the newest passing build-* release."
+          gh release upload test-manifest -R "${{ github.repository }}" out/app/manifest.json --clobber

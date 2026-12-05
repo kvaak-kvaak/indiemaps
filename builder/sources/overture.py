@@ -49,9 +49,8 @@ def fetch(region, cache, out):
     if not files:
         raise RuntimeError(f'no Overture place files for {release}')
     s, w, n, e = grow(region['bbox'], region['halo_m'])
-    con = duckdb.connect()
+    con = duckdb.connect(config={'custom_user_agent': UA})
     con.execute("INSTALL httpfs; LOAD httpfs; SET http_retries=8; SET http_timeout=120000;")
-    con.execute(f"SET custom_user_agent='{UA}'")
     cols = {c[0] for c in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{files[0]}')").fetchall()}
     cat = ('taxonomy."primary"' if 'taxonomy' in cols else 'basic_category' if 'basic_category' in cols
            else 'categories."primary"')

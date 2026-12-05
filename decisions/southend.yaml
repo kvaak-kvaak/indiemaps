@@ -1,0 +1,7 @@
+# Hand decisions (PLAN 5.2). Each is applied only while both refs still exist;
+# otherwise the build report lists it as not applied, and it is never forced.
+# link: [place member ref, register ref to attach]
+
+- link: ["osm:w90626963", "fsa:513242"]
+  why: Pugzie's Kiosk 7 on the seafront is the OSM cafe mapped as "Puglies"; the register position is the postcode's.
+  source: OG HANDOFF session log, 8 Oct 2026 (Pugzie's merge)

@@ -11,7 +11,11 @@ import json
 import traceback
 from pathlib import Path
 
-from builder import assemble, report, specimens
+import os
+
+import yaml
+
+from builder import assemble, package, report, specimens
 from builder.common import read_rows, write_json
 from builder.sources import atp, fsa, osm, overture
 
@@ -43,13 +47,16 @@ def main():
     ap.add_argument('--cache', type=Path, default=Path('cache'))
     ap.add_argument('--fetch', action='store_true')
     ap.add_argument('--as-of', default=datetime.date.today().isoformat())
+    ap.add_argument('--package', metavar='BASE_URL', help='also write the app files, served from BASE_URL')
     a = ap.parse_args()
     region = json.loads((ROOT / 'regions' / f'{a.region}.json').read_text())
     inputs = a.out / 'inputs'
     snaps = fetch(region, a.cache, inputs) if a.fetch else json.loads((inputs / 'snapshots.json').read_text())
     rows = {n: read_rows(inputs / f'{n}.parquet') for n in SOURCES if (inputs / f'{n}.parquet').exists() and 'error' not in snaps.get(n, {})}
     as_of = datetime.date.fromisoformat(a.as_of)
-    places, audit, stats, namer = assemble.build(region, rows, as_of, region.get('overture_min_confidence', 0.77))
+    dfile = ROOT / 'decisions' / f'{a.region}.yaml'
+    decisions = yaml.safe_load(dfile.read_text()) if dfile.exists() else []
+    places, audit, stats, namer = assemble.build(region, rows, as_of, region.get('overture_min_confidence', 0.77), decisions)
     key = assemble.answer_key(namer, rows, places)
     cases = specimens.run(region['id'], places)
     pos, review = report.positions(places)
@@ -72,6 +79,15 @@ def main():
         for r in review:
             w.writerow([r['metres'], r['name'], r['place'], r['source'], r['other'], r['osm_precision'],
                         r['osm'][1], r['osm'][0], r['other_at'][1], r['other_at'][0], ''])
+    if a.package:
+        # Android reads rev as a signed 32-bit int.
+        rev = int(os.environ.get('GITHUB_RUN_NUMBER', 0)) * 1000 + int(os.environ.get('GITHUB_RUN_ATTEMPT', 1))
+        entry, pstats = package.export(region, places, out / 'app', rev, a.package)
+        write_json(dict(status='new-builder-test', regions=[entry],
+                        attribution='OpenStreetMap contributors (ODbL); Overture Maps Foundation (CDLA-Permissive-2.0); '
+                                    'AllThePlaces (CC0); Food Standards Agency (OGL)'), out / 'app' / 'manifest.json')
+        s['package'] = pstats
+        write_json(s, out / 'report.json')
     print(report.markdown(s, key))
     failed = [c for c in cases if c['status'] == 'fail']
     if failed:

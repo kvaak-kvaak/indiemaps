@@ -8,7 +8,7 @@ import collections
 
 from builder import evidence
 from builder.categories import vetoed
-from builder.common import addr_key, fold, hav, inside, postcode
+from builder.common import addr_key, fold, grow, hav, inside, postcode
 from builder.match import Namer, cand, match
 
 PIN_ORDER = {'survey': 0, 'building': 1, 'brand': 2, 'aggregator': 3, 'line': 4}
@@ -84,8 +84,9 @@ def osm_duplicates(namer, rows):
     return merged
 
 
-def build(region, rows, as_of, min_confidence):
-    """rows: {source: [row]}. Returns (places, audit, stats)."""
+def build(region, rows, as_of, min_confidence, decisions=()):
+    """rows: {source: [row]}. Returns (places, audit, stats, namer)."""
+    stale_decisions = []
     allrows = [r for rs in rows.values() for r in rs if r.get('name')]
     namer = Namer(allrows, region.get('locality_words', ()))
     stats = collections.defaultdict(dict)
@@ -135,10 +136,23 @@ def build(region, rows, as_of, min_confidence):
                              held_below_gate=held)
 
     # FSA: evidence only. Exact OSM fhrs:id first, then the matcher for the rest.
-    fsa = [r for r in rows.get('fsa', []) if r['extra'].get('in_scope', True)]
+    halo = grow(region['bbox'], region.get('halo_m', 0))
+    fsa_all = [r for r in rows.get('fsa', []) if r['extra'].get('in_scope', True)]
+    fsa = [r for r in fsa_all if r['lat'] is None or inside(halo, r['lat'], r['lon'])]
     fsa_by_id = {r['ref'][4:]: r for r in fsa}
-    exact = 0
+    exact = by_decision = 0
     linked_fsa = set()
+    member_place = {m['ref']: p for p in places.values() for m in p.members}
+    fsa_refs = {r['ref']: r for r in fsa_all}
+    for d in decisions:
+        a, b = d['link']
+        place, r = member_place.get(a), fsa_refs.get(b)
+        if place and r and b not in linked_fsa:
+            place.add(r, 'decision', -1)
+            linked_fsa.add(b)
+            by_decision += 1
+        else:
+            stale_decisions.append(dict(d, why_not_applied='ref missing or already linked'))
     for p in list(places.values()):
         for m in p.members:
             fid = m['source'] == 'osm' and m['extra'].get('fhrs_id')
@@ -159,7 +173,8 @@ def build(region, rows, as_of, min_confidence):
         else:
             audit.append(dict(ref=r['ref'], name=r['name'], reason='fsa_unmatched', lat=r['lat'], lon=r['lon'],
                               business_type=r['extra'].get('business_type')))
-    stats['fsa'] = dict(rows=len(rows.get('fsa', [])), in_scope=len(fsa), linked_by_fhrs_id=exact,
+    stats['fsa'] = dict(rows=len(rows.get('fsa', [])), in_scope=len(fsa_all), in_area=len(fsa), linked_by_fhrs_id=exact,
+                        linked_by_decision=by_decision,
                         linked_by_matcher=sum(rules.values()), rules=dict(rules),
                         no_coordinates=sum(1 for r in fsa if r['lat'] is None))
 
@@ -180,6 +195,7 @@ def build(region, rows, as_of, min_confidence):
     for r in closed_osm:
         audit.append(dict(ref=r['ref'], name=r['name'], reason='osm_lifecycle', lifecycle=r['extra']['lifecycle'],
                           lat=r['lat'], lon=r['lon']))
+    stats['decisions'] = dict(given=len(decisions), applied=by_decision, not_applied=stale_decisions)
     return out, audit, dict(stats), namer
 
 

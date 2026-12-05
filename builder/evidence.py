@@ -20,9 +20,9 @@ def item(m, as_of):
     age = age_days(date, as_of)
     if src == 'osm':
         if x.get('check_date') and (age_days(x['check_date'], as_of) or 9999) <= 730:
-            return dict(source=src, ref=m['ref'], kind='surveyed', date=x['check_date'], weight=0.8)
+            return dict(source=src, ref=m['ref'], kind='surveyed', date=x['check_date'], weight=0.85)
         return dict(source=src, ref=m['ref'], kind='mapped', date=date,
-                    weight=0.5 if age is not None and age <= 730 else 0.3)
+                    weight=0.6 if age is not None and age <= 730 else 0.35)
     if src == 'atp':
         return dict(source=src, ref=m['ref'], kind='listed_by_brand', date=date,
                     weight=0.9 if age is not None and age <= 60 else 0.6)

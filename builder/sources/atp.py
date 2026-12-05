@@ -5,6 +5,7 @@ import re
 import zipfile
 from pathlib import Path
 
+from builder import categories as C
 from builder.common import actions_only, download, grow, http_get, inside, read_rows, row, write_json, write_rows
 
 LICENCE = 'CC0-1.0'
@@ -119,9 +120,12 @@ def national(cache, country, run=None):
 def fetch(region, cache, out):
     run, path = national(cache, region['country'])
     box = grow(region['bbox'], region['halo_m'])
-    rows = [r for r in read_rows(path) if inside(box, r['lat'], r['lon'])]
+    inbox = [r for r in read_rows(path) if inside(box, r['lat'], r['lon'])]
+    rows = [r for r in inbox if C.is_venue(r['tags'])]
+    skipped = collections.Counter(next((f'{k}={r["tags"][k]}' for k in C.POI_KEYS if r['tags'].get(k)), 'none')
+                                  for r in inbox if not C.is_venue(r['tags']))
     write_rows(rows, Path(out) / 'atp.parquet')
     ledger = json.loads(path.with_suffix('.ledger.json').read_text())
     spiders = collections.Counter(r['extra'].get('spider') for r in rows)
     return dict(source='atp', licence=LICENCE, run=run, rows=len(rows), spiders_in_region=dict(spiders),
-                spiders_in_country=len(ledger['spiders']), date=run[:10])
+                spiders_in_country=len(ledger['spiders']), not_venues=dict(skipped.most_common(15)), date=run[:10])

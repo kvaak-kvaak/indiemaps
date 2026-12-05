@@ -91,3 +91,11 @@ def test_specimen_checks():
 def test_specimens_file_parses():
     cases = specimens.load('southend')
     assert len(cases) >= 10 and all('id' in c and 'why' in c for c in cases)
+
+
+def test_hand_decisions_apply_only_while_both_refs_exist():
+    decisions = [{'link': ['osm:n3', 'fsa:2'], 'why': 'test'}, {'link': ['osm:n404', 'fsa:1'], 'why': 'gone'}]
+    places, audit, stats, _ = assemble.build(REGION, rows(), AS_OF, 0.77, decisions)
+    by_id = {p['id']: p for p in places}
+    assert 'fsa:2' in by_id['osm:n3']['refs'] and 'fsa:2' not in {a['ref'] for a in audit}
+    assert stats['decisions']['applied'] == 1 and len(stats['decisions']['not_applied']) == 1
