@@ -99,3 +99,43 @@ def test_hand_decisions_apply_only_while_both_refs_exist():
     by_id = {p['id']: p for p in places}
     assert 'fsa:2' in by_id['osm:n3']['refs'] and 'fsa:2' not in {a['ref'] for a in audit}
     assert stats['decisions']['applied'] == 1 and len(stats['decisions']['not_applied']) == 1
+
+
+def ovt(ref, name, lat, lon, conf, **tags):
+    return row(ref=ref, source='overture', name=name, lat=lat, lon=lon, precision='aggregator',
+               source_date='2026-11-19', tags=dict(tags, name=name), extra={'confidence': conf})
+
+
+def test_low_confidence_listing_confirmed_by_a_registration_becomes_a_place():
+    r = rows()
+    r['overture'].append(ovt('ovt:z', 'Zanzibar Grill', 51.5101, 0.8001, 0.5, amenity='restaurant'))
+    places, audit, stats, _ = assemble.build(REGION, r, AS_OF, 0.77)
+    p = next(p for p in places if p['id'] == 'ovt:z')
+    assert 'fsa:2' in p['refs'] and p['position']['source'] == 'overture'
+    assert not {'ovt:z', 'fsa:2'} & {a['ref'] for a in audit} and stats['fsa']['corroborated_overture'] == 1
+
+
+def test_duplicate_listings_attach_instead_of_making_places():
+    r = rows()
+    r['overture'] += [ovt('ovt:a2', 'Moonfish Cafe', 51.5301, 0.70, 0.9, amenity='cafe'),
+                      ovt('ovt:t2', 'Tesco Express', 51.5501, 0.72, 0.95, shop='convenience')]
+    places, _, stats, _ = assemble.build(REGION, r, AS_OF, 0.77)
+    ids = {p['id'] for p in places}
+    assert len([i for i in ids if i in ('ovt:a', 'ovt:a2')]) == 1
+    assert 'ovt:t2' not in ids and stats['overture']['duplicates_attached'] >= 1
+
+
+def test_overture_only_needs_a_venue_category():
+    r = rows()
+    r['overture'].append(ovt('ovt:pro', 'Smith Consulting', 51.56, 0.70, 0.99, **{'overture:category': 'professional_service'}))
+    places, audit, *_ = assemble.build(REGION, r, AS_OF, 0.77)
+    assert 'ovt:pro' not in {p['id'] for p in places}
+    assert {'ref': 'ovt:pro', 'reason': 'overture_only_not_a_venue_category'}.items() <= next(a for a in audit if a['ref'] == 'ovt:pro').items()
+
+
+def test_delisted_registration_keeps_an_osm_place_from_open():
+    r = rows()
+    r['osm'].append(osm('osm:n77', 'Nagawa', 51.57, 0.66, amenity='restaurant', fhrs_id='1426811'))
+    places, *_ = assemble.build(REGION, r, AS_OF, 0.77)
+    p = next(p for p in places if p['id'] == 'osm:n77')
+    assert p['status'] == 'unknown' and any(e['kind'] == 'register_delisted' for e in p['evidence'])

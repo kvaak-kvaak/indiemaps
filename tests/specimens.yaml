@@ -11,10 +11,8 @@ southend:
       - {name: kwik fit, address: london road}
 
   - id: fireaway-branches-separate
-    why: Same brand at 356 and 376-378 London Road; indistinguishable paperwork must not merge them.
-    separate:
-      - {name: fireaway, address: "356"}
-      - {name: fireaway, address: "376"}
+    why: Same brand at 356 and 376-378 London Road; the 356 registration must not attach to the 376-378 place.
+    not_linked: [{ref: "fsa:1870321"}, {ref: "fsa:1317234"}]
 
   - id: fireaway-376-378-single
     why: The 376-378 London Road branch is one record, not one per house number.
@@ -38,7 +36,7 @@ southend:
 
   - id: beach-hut-surveyed-position
     why: The pin sits where OSM surveyed it, not at a register position 1.5 km away.
-    pin_source: {select: {name: beach hut}, source: osm}
+    pin_source: {select: {ref: "osm:w90626964"}, source: osm}
 
   - id: costa-express-in-nisa
     why: A Costa Express machine inside a Nisa is a service of the store, not a separate pin.

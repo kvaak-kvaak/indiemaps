@@ -9,13 +9,16 @@ import collections
 from builder import evidence
 from builder.categories import vetoed
 from builder.common import addr_key, fold, grow, hav, inside, postcode
-from builder.match import Namer, cand, match
+from builder import categories as C
+from builder.common import Grid
+from builder.match import Namer, cand, decide, match
 
-PIN_ORDER = {'survey': 0, 'building': 1, 'brand': 2, 'aggregator': 3, 'line': 4}
+PIN_ORDER = {'survey': 0, 'building': 1, 'line': 2, 'brand': 3, 'aggregator': 4}
 FIELD_ORDER = {'osm': 0, 'atp': 1, 'overture': 2}
 FIELDS = ('name', 'brand', 'brand_wikidata', 'phone', 'website', 'opening_hours', 'housenumber', 'street',
           'postcode', 'city', 'address')
 OSM_DUPLICATE_M = 50
+CORROBORATE_M = 100
 
 
 class Place:
@@ -39,7 +42,10 @@ class Place:
         """The place as a match target: its pin, its best name, its address."""
         c = cand(self.members[0])
         pos = self.position()
-        c.update(ref=self.id, lat=pos['lat'], lon=pos['lon'])
+        brand = self.fields().get('brand')
+        c.update(ref=self.id, lat=pos['lat'], lon=pos['lon'], brand=brand and brand['value'])
+        if not c['addr']:
+            c['addr'] = next((a for a in (cand(m)['addr'] for m in self.members if m['source'] != 'fsa') if a), None)
         return c
 
     def fields(self):
@@ -107,33 +113,58 @@ def build(region, rows, as_of, min_confidence, decisions=()):
     stats['osm'] = dict(rows=len(rows.get('osm', [])), lifecycle=len(closed_osm), duplicates_merged=len(dup))
 
     audit = []
+    held_low = []
     for source in ('atp', 'overture'):
         src = [r for r in rows.get(source, []) if r.get('name') and r['lat'] is not None]
-        links = match(namer, [cand(r) for r in src], [p.anchor_cand() for p in places.values()])
-        byref = {r['ref']: r for r in src}
+        links, props = match(namer, [cand(r) for r in src], [p.anchor_cand() for p in places.values()], proposals=True)
         rules = collections.Counter()
-        new = held = 0
+        new = held = dups = 0
+        fresh = []
         for r in src:
             hit = links.get(r['ref'])
             if hit:
                 rule, y, d = hit
                 places[y['ref']].add(r, rule, d)
-                by_member[r['ref']] = places[y['ref']]
                 rules[rule] += 1
+                continue
+            if r['ref'] in props:
+                # Matches a place another row of this source already took: a duplicate listing.
+                rule, y, d = props[r['ref']]
+                places[y['ref']].add(r, 'duplicate-' + rule, d)
+                dups += 1
                 continue
             if source == 'overture':
                 conf = r['extra'].get('confidence') or 0
                 status = (r['extra'].get('operating_status') or '').lower()
-                if conf < min_confidence or status in ('closed', 'permanently_closed', 'temporarily_closed'):
-                    audit.append(dict(ref=r['ref'], name=r['name'], reason='overture_unmatched_below_gate',
-                                      confidence=conf, operating_status=status or None, lat=r['lat'], lon=r['lon']))
+                reason = ('overture_unmatched_below_gate' if conf < min_confidence
+                          else 'overture_closed' if status in ('closed', 'permanently_closed', 'temporarily_closed')
+                          else None if C.is_venue(r['tags']) else 'overture_only_not_a_venue_category')
+                if reason:
+                    audit.append(dict(ref=r['ref'], name=r['name'], reason=reason, confidence=conf,
+                                      category=r['extra'].get('category'), lat=r['lat'], lon=r['lon']))
+                    if reason == 'overture_unmatched_below_gate':
+                        held_low.append(r)
                     held += 1
                     continue
-            places[r['ref']] = Place(byref[r['ref']])
-            by_member[r['ref']] = places[r['ref']]
+            fresh.append(r)
+        # New places from one source, de-duplicated among themselves, most trusted row first.
+        made = Grid([])
+        for r in sorted(fresh, key=lambda r: -(r['extra'].get('confidence') or 1)):
+            c = cand(r)
+            best = None
+            for y, d in made.near(c['lat'], c['lon'], 250):
+                rule = decide(namer, c, y, d)
+                if rule and (best is None or d < best[2]):
+                    best = (rule, y, d)
+            if best:
+                places[best[1]['ref']].add(r, 'duplicate-' + best[0], best[2])
+                dups += 1
+                continue
+            places[r['ref']] = Place(r)
+            made.add(dict(c, ref=r['ref']))
             new += 1
         stats[source] = dict(rows=len(src), linked=sum(rules.values()), rules=dict(rules), new_places=new,
-                             held_below_gate=held)
+                             duplicates_attached=dups, held=held)
 
     # FSA: evidence only. Exact OSM fhrs:id first, then the matcher for the rest.
     halo = grow(region['bbox'], region.get('halo_m', 0))
@@ -161,19 +192,41 @@ def build(region, rows, as_of, min_confidence, decisions=()):
                 p.add(r, 'fhrs-id', hav(r['lat'], r['lon'], m['lat'], m['lon']) if r['lat'] else -1)
                 linked_fsa.add(r['ref'])
                 exact += 1
+    if fsa_all:
+        registered = {r['ref'][4:] for r in rows.get('fsa', [])}
+        for p in places.values():
+            for m in p.members:
+                fid = m['source'] == 'osm' and str(m['extra'].get('fhrs_id') or '').strip()
+                if fid and fid.isdigit() and fid not in registered and inside(halo, m['lat'], m['lon']):
+                    m['extra']['fhrs_delisted'] = fid
     rest = [r for r in fsa if r['ref'] not in linked_fsa and r['lat'] is not None]
     links = match(namer, [cand(r) for r in rest], [p.anchor_cand() for p in places.values()])
     rules = collections.Counter()
+    unmatched = [r for r in rest if r['ref'] not in links]
     for r in rest:
         hit = links.get(r['ref'])
         if hit:
             rule, y, d = hit
             places[y['ref']].add(r, rule, d)
             rules[rule] += 1
-        else:
-            audit.append(dict(ref=r['ref'], name=r['name'], reason='fsa_unmatched', lat=r['lat'], lon=r['lon'],
-                              business_type=r['extra'].get('business_type')))
+    # A low-confidence Overture listing confirmed by a same-name registration on the spot
+    # becomes a place. The pin is Overture's; the register still never places one.
+    corroborated = match(namer, [cand(r) for r in unmatched], [cand(r) for r in held_low], radius=CORROBORATE_M)
+    by_ref = {r['ref']: r for r in held_low}
+    used = set()
+    for r in unmatched:
+        hit = corroborated.get(r['ref'])
+        if hit and hit[0] in ('equal', 'contained', 'same-address'):
+            o = by_ref[hit[1]['ref']]
+            places[o['ref']] = Place(o)
+            places[o['ref']].add(r, 'corroborated-' + hit[0], hit[2])
+            used |= {r['ref'], o['ref']}
+            continue
+        audit.append(dict(ref=r['ref'], name=r['name'], reason='fsa_unmatched', lat=r['lat'], lon=r['lon'],
+                          business_type=r['extra'].get('business_type')))
+    audit[:] = [x for x in audit if x['ref'] not in used]
     stats['fsa'] = dict(rows=len(rows.get('fsa', [])), in_scope=len(fsa_all), in_area=len(fsa), linked_by_fhrs_id=exact,
+                        corroborated_overture=len(used) // 2,
                         linked_by_decision=by_decision,
                         linked_by_matcher=sum(rules.values()), rules=dict(rules),
                         no_coordinates=sum(1 for r in fsa if r['lat'] is None))

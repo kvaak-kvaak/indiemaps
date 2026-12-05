@@ -112,6 +112,8 @@ FSA_TYPES = {
     'Pub/bar/nightclub': {'amenity': 'pub'}, 'Retailers - supermarkets/hypermarkets': {'shop': 'supermarket'},
     'Retailers - other': {'shop': 'yes'}, 'Hotel/bed & breakfast/guest house': {'tourism': 'hotel'},
     'Other catering premises': {'amenity': 'restaurant'},
+    # Out of scope as places, but typed so a school's kitchen meets the school, not a cafe.
+    'School/college/university': {'amenity': 'school'},
 }
 FSA_OUT_OF_SCOPE = {'Mobile caterer', 'School/college/university', 'Hospitals/Childcare/Caring Premises',
                     'Manufacturers/packers', 'Distributors/Transporters', 'Farmers/growers', 'Importers/Exporters'}

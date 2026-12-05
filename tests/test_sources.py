@@ -102,3 +102,12 @@ def test_osm_fetch_falls_back_to_the_last_good_extract(tmp_path, monkeypatch):
     assert snap['note'] == 'download failed; last good extract used' and 'refused' in snap['extracts'][0]['fallback']
     extract = next(c for c in calls if c[1] == 'extract')
     assert extract[3] == '0.6,51.5,0.8,51.6'
+
+
+def test_address_keys_read_number_ranges():
+    from builder.common import addr_key
+    assert addr_key('376-378 London Road') == addr_key('376 - 378 London Road, Westcliff-On-Sea') == '376 london road'
+    assert addr_key('4/9 York Road, Southend On Sea SS1 2BH') == addr_key('4-18 York Road') == '4 york road'
+    assert addr_key('12 & 14 High St') == '12 high street'
+    assert addr_key('Unit 3, 12a High St') == '12 high street'
+    assert addr_key('Unit 3') is None and addr_key('SS1 2BH') is None

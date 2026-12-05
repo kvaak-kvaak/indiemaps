@@ -25,6 +25,7 @@ from rapidfuzz.distance import JaroWinkler, Levenshtein
 from builder.categories import vetoed
 from builder.common import Grid, addr_key, fold, hav, postcode
 
+SAME_SPOT_M = 15
 INFO_MIN = 7.0      # about: a word used by <= ~0.1% of names in the box
 INFO_NEAR = 4.5     # allowed within 30 m
 FAR_M = 3000
@@ -41,7 +42,7 @@ FORMAT = {'express', 'extra', 'metro', 'local', 'superstore', 'food', 'foodhall'
 FORMAT |= {f[:-1] for f in FORMAT if len(f) >= 5 and f.endswith('s')}
 SPLIT = re.compile(r'\s[-–|/+]\s|\s*/\s*|\s\+\s')
 TRADING = re.compile(r'\b(?:t/a|ta|trading as)\b[:\s]+(.+)$', re.I)
-ORDER = {'equal': 0, 'contained': 1, 'same-address': 2, 'equal-unique-far': 3}
+ORDER = {'brand-at-address': 0, 'equal': 0, 'contained': 1, 'same-address': 2, 'equal-unique-far': 3}
 
 
 def core(name):
@@ -187,13 +188,24 @@ class Namer:
 
 
 def decide(namer, x, y, d):
-    if y.get('veto'):
+    # A school, park or playground is never the target of another kind's name,
+    # but two schools (or two parks) may be one place.
+    if y.get('veto') and not x.get('veto'):
         return None
     rel, info = namer.compare(x['name'], y['name'])
     pc_both = bool(x.get('pc') and y.get('pc'))
     pc_same = pc_both and x['pc'] == y['pc']
+    sector_same = pc_both and x['pc'][:-2] == y['pc'][:-2]
     addr_same = bool(x.get('addr') and y.get('addr') and x['addr'] == y['addr'])
-    if pc_both and not pc_same and not (rel == 'equal' and d <= 50):
+    # Same brand at the same street address: 'Premier' and 'SOS Convenience Store'.
+    if addr_same and d <= 150 and y.get('brand') and namer.compare(x.get('brand') or x['name'], y['brand'])[0] in ('equal', 'contained'):
+        return 'brand-at-address'
+    # Postcodes. A different sector rules a link out unless the names are equal and close, or the
+    # two sit on the same spot (aggregators give office addresses). A different unit in the same
+    # sector is common between sources and only rules out the long-distance agreement paths.
+    if pc_both and not sector_same and not ((rel == 'equal' and d <= 50) or (rel in ('equal', 'contained') and d <= SAME_SPOT_M)):
+        return None
+    if pc_both and not pc_same and rel != 'equal' and d > SAME_SPOT_M and not addr_same:
         return None
     agree = pc_same or addr_same
     chain = namer.is_brand(x['name']) or namer.is_brand(y['name'])
@@ -206,8 +218,9 @@ def decide(namer, x, y, d):
     return None
 
 
-def match(namer, xs, ys, radius=400):
-    """1:1 links {x ref: (rule, y, metres)}: each x takes its best y, each y keeps its best x."""
+def match(namer, xs, ys, radius=400, proposals=False):
+    """1:1 links {x ref: (rule, y, metres)}: each x takes its best y, each y keeps its best x.
+    With proposals=True also returns every x's best y before the 1:1 step."""
     grid = Grid(ys)
     by_key = collections.defaultdict(list)
     for y in ys:
@@ -239,4 +252,5 @@ def match(namer, xs, ys, radius=400):
         cur = taken.get(y['ref'])
         if cur is None or (ORDER[rule], d) < (ORDER[cur[1]], cur[2]):
             taken[y['ref']] = (xref, rule, d)
-    return {xref: v for xref, v in prop.items() if taken[v[1]['ref']][0] == xref}
+    links = {xref: v for xref, v in prop.items() if taken[v[1]['ref']][0] == xref}
+    return (links, prop) if proposals else links

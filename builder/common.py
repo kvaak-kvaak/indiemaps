@@ -98,6 +98,9 @@ class Grid:
         for r in rows:
             self.g[(int(r['lat'] / cell), int(r['lon'] / cell))].append(r)
 
+    def add(self, r):
+        self.g[(int(r['lat'] / self.cell), int(r['lon'] / self.cell))].append(r)
+
     def near(self, lat, lon, radius_m):
         k = math.ceil(radius_m / 280) + 1
         ci, cj = int(lat / self.cell), int(lon / self.cell)
@@ -132,7 +135,8 @@ def postcode(s):
 ABBR = {'rd': 'road', 'ave': 'avenue', 'av': 'avenue', 'cres': 'crescent', 'dr': 'drive', 'ln': 'lane',
         'gdns': 'gardens', 'pde': 'parade', 'cl': 'close', 'ct': 'court', 'sq': 'square', 'tce': 'terrace',
         'st': 'street', 'hwy': 'highway'}
-NUM_STREET = re.compile(r'^(?:unit|units|shop|kiosk|flat)?\s*(\d+)[a-z]?(?:\s*[-/&]\s*\d+[a-z]?)?\s*,?\s+([a-z][a-z\s]+)$')
+# Applied to folded text, where '376-378', '4/9' and '12 & 14' read '376 378', '4 9', '12 and 14'.
+NUM_STREET = re.compile(r'^(?:unit|units|shop|kiosk|flat)?\s*(\d+)[a-z]?(?:\s+(?:and\s+|to\s+)?\d+[a-z]?)?\s+([a-z][a-z\s]+)$')
 
 
 def addr_key(*parts):

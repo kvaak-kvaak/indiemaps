@@ -51,6 +51,10 @@ def check(case, places):
         if not a or not b:
             return 'not_found', f'found {len(a)} and {len(b)}'
         return ('pass', a[0]['id']) if {p['id'] for p in a} & {p['id'] for p in b} else ('fail', 'not linked')
+    if 'not_linked' in case:
+        a, b = (select(places, s) for s in case['not_linked'])
+        shared = {p['id'] for p in a} & {p['id'] for p in b}
+        return ('fail', f'linked in {sorted(shared)}') if shared else ('pass', f'{len(a)} and {len(b)} places')
     if 'distinct' in case:
         found = select(places, case['distinct'])
         src = case['distinct']['source']
