@@ -136,6 +136,20 @@ lost compared with today. Then:
   the pairs more than 25 m apart. About an hour.
 - **Fork or own:** decided here, from how much Almanac's base layer saves.
 
+**Progress on 5 Dec** (build 7, `build-southend-7`, on the test manifest):
+
+| Done-when | State |
+|---|---|
+| Loads on both phones from the test manifest | Published; manifest and files check out. Not yet tried on a phone; both app changes are uncommitted |
+| Specimens pass | All 8 active cases pass; 3 pending (step 2 or details needed) |
+| Answer key ≥ 92% found, about 1 wrong in 140 | 271 of 285 found (95.1%), 2 wrong (about 1 in 137) |
+
+- Done: the four adapters, matcher v3 with fixes, the evidence model, hand
+  decisions, packaging, the publish gate, D10 (own builder).
+- Open: review gap-fill and badges (`ta-v2` needs a private home), the
+  crawler's first pass, the evidence weights against Fresh's 104 labels,
+  your position reading (364 pairs in the build's `positions-review.csv`).
+
 ### 2. Greater London and Essex (by 20 Dec)
 
 - One build job per borough or district. The halo rule gives each place

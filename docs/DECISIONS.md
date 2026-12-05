@@ -102,3 +102,17 @@ Dates: `ROADMAP.md`.
   branch `og`. That swap will be asked for first.
 - Code licence: open until the fork-or-own decision in step 1. Forking
   Almanac means AGPL-3.0.
+
+**D10 (5 Dec 2026). Our own builder in Almanac's shape, not a fork.**
+- Almanac's design is taken: one row schema per source, prefixed refs
+  (`osm:`, `atp:`, `ovt:`), dated evidence per place, and builds that
+  record what each source was and when.
+- No Almanac code is copied. The builder carries over OG's and Fresh's
+  logic instead: matcher v3 from the study, Fresh's app format, OG's
+  register handling.
+- Why: Almanac covers US sources and US categories. The parts we need
+  (the UK register, Finnish sources, the app packaging, the matcher) are
+  ours either way, and forking would bind all of it to AGPL-3.0.
+- Code licence: still open. MIT or Apache-2.0 both remain possible.
+- Data licences are separate and set by the sources: ODbL from OSM, CC0
+  from ATP, CDLA/ODbL from Overture by dataset, OGL from the register.

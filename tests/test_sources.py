@@ -86,7 +86,7 @@ def test_osm_fetch_falls_back_to_the_last_good_extract(tmp_path, monkeypatch):
     def fake_run(cmd):
         calls.append(cmd)
         if cmd[1] == 'fileinfo':
-            return '2026-12-04T21:00:00Z'
+            return '2026-11-01T21:00:00Z'
         if cmd[1] == 'export':
             open(cmd[cmd.index('-o') + 1], 'w').close()
         else:
@@ -111,3 +111,13 @@ def test_address_keys_read_number_ranges():
     assert addr_key('12 & 14 High St') == '12 high street'
     assert addr_key('Unit 3, 12a High St') == '12 high street'
     assert addr_key('Unit 3') is None and addr_key('SS1 2BH') is None
+
+
+def test_osm_mirrors_and_refetch_age():
+    import datetime
+    assert osm.mirrors('europe/united-kingdom/england/essex') == [
+        'https://download.geofabrik.de/europe/united-kingdom/england/essex-latest.osm.pbf',
+        'https://download.openstreetmap.fr/extracts/europe/united_kingdom/england/essex.osm.pbf']
+    now = datetime.datetime(2026, 12, 5, 12, tzinfo=datetime.timezone.utc)
+    assert osm.age_hours('2026-12-04T21:00:00Z', now) == 15
+    assert osm.age_hours('', now) == float('inf')

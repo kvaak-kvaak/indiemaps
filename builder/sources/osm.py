@@ -64,6 +64,25 @@ def run(cmd):
     return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
 
 
+STAMP = ['osmium', 'fileinfo', '-g', 'header.option.osmosis_replication_timestamp']
+REFETCH_H = 20   # Geofabrik updates daily; a younger cached extract is not fetched again.
+
+
+def mirrors(extract):
+    """Download URLs for a Geofabrik extract path, Geofabrik first."""
+    return [f'https://download.geofabrik.de/{extract}-latest.osm.pbf',
+            f'https://download.openstreetmap.fr/extracts/{extract.replace("-", "_")}.osm.pbf']
+
+
+def age_hours(stamp, now=None):
+    try:
+        t = datetime.datetime.fromisoformat(stamp.strip().replace('Z', '+00:00'))
+    except ValueError:
+        return float('inf')
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return (now - t).total_seconds() / 3600
+
+
 def fetch(region, cache, out):
     actions_only()
     s, w, n, e = grow(region['bbox'], region['halo_m'])
@@ -72,19 +91,29 @@ def fetch(region, cache, out):
     parts, extracts = [], []
     for ex in region['geofabrik']:
         pbf = Path(cache) / 'osm' / (ex.replace('/', '_') + '.osm.pbf')
-        fallback = None
-        try:
-            new = pbf.with_suffix('.new')
-            new.unlink(missing_ok=True)
-            download(f'https://download.geofabrik.de/{ex}-latest.osm.pbf', new).replace(pbf)
-        except Exception as err:
-            # A failed fetch keeps the last good extract, and the report says so (PLAN 5.1).
-            if not pbf.exists():
-                raise
-            fallback = f'{type(err).__name__}: {err}'
-        stamp = run(['osmium', 'fileinfo', '-g', 'header.option.osmosis_replication_timestamp', str(pbf)])
+        fallback = got = None
+        if pbf.exists() and age_hours(run(STAMP + [str(pbf)])) < REFETCH_H:
+            got = 'cache'
+        else:
+            errors = []
+            for url in mirrors(ex):
+                new = pbf.with_suffix('.new')
+                new.unlink(missing_ok=True)
+                try:
+                    download(url, new).replace(pbf)
+                    got = url
+                    break
+                except Exception as err:
+                    new.unlink(missing_ok=True)
+                    errors.append(f'{url.split("/")[2]}: {err}')
+            if got is None:
+                # Every mirror failed: keep the last good extract, and the report says so (PLAN 5.1).
+                if not pbf.exists():
+                    raise RuntimeError('; '.join(errors))
+                fallback = '; '.join(errors)
+        stamp = run(STAMP + [str(pbf)])
         sha = hashlib.sha256(pbf.read_bytes()).hexdigest()
-        extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha,
+        extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha, url=got,
                              **({'fallback': fallback} if fallback else {})))
         part = tmp / (ex.replace('/', '_') + '.pbf')
         run(['osmium', 'extract', '-b', f'{w},{s},{e},{n}', '-s', 'smart', str(pbf), '-o', str(part), '--overwrite'])
