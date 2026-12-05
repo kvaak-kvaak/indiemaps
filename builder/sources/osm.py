@@ -77,11 +77,11 @@ def fetch(region, cache, out):
             new = pbf.with_suffix('.new')
             new.unlink(missing_ok=True)
             download(f'https://download.geofabrik.de/{ex}-latest.osm.pbf', new).replace(pbf)
-        except Exception as e:
+        except Exception as err:
             # A failed fetch keeps the last good extract, and the report says so (PLAN 5.1).
             if not pbf.exists():
                 raise
-            fallback = f'{type(e).__name__}: {e}'
+            fallback = f'{type(err).__name__}: {err}'
         stamp = run(['osmium', 'fileinfo', '-g', 'header.option.osmosis_replication_timestamp', str(pbf)])
         sha = hashlib.sha256(pbf.read_bytes()).hexdigest()
         extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha,

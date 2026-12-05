@@ -74,3 +74,31 @@ def test_overture_maps_category_to_osm_tags():
                             'lat': 51.54, 'lon': 0.71, 'datasets': ['meta'], 'phone': '+441702000000'}, '2026-11-19.0')
     assert r['ref'] == 'ovt:abc' and r['tags']['amenity'] == 'restaurant' and r['tags']['cuisine'] == 'japanese'
     assert r['extra']['confidence'] == 0.91 and r['source_date'] == '2026-11-19'
+
+
+def test_osm_fetch_falls_back_to_the_last_good_extract(tmp_path, monkeypatch):
+    """The fallback path must not clobber the bounding box (a shadowed variable did once)."""
+    calls = []
+
+    def fail(url, path, **kw):
+        raise OSError('refused')
+
+    def fake_run(cmd):
+        calls.append(cmd)
+        if cmd[1] == 'fileinfo':
+            return '2026-12-04T21:00:00Z'
+        if cmd[1] == 'export':
+            open(cmd[cmd.index('-o') + 1], 'w').close()
+        else:
+            open(cmd[cmd.index('-o') + 1], 'wb').close()
+        return ''
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    monkeypatch.setattr(osm, 'download', fail)
+    monkeypatch.setattr(osm, 'run', fake_run)
+    (tmp_path / 'cache' / 'osm').mkdir(parents=True)
+    (tmp_path / 'cache' / 'osm' / 'x_y.osm.pbf').write_bytes(b'old')
+    region = {'bbox': [51.5, 0.6, 51.6, 0.8], 'halo_m': 0, 'geofabrik': ['x/y']}
+    snap = osm.fetch(region, tmp_path / 'cache', tmp_path / 'out')
+    assert snap['note'] == 'download failed; last good extract used' and 'refused' in snap['extracts'][0]['fallback']
+    extract = next(c for c in calls if c[1] == 'extract')
+    assert extract[3] == '0.6,51.5,0.8,51.6'
