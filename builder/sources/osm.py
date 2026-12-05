@@ -1,0 +1,101 @@
+"""OpenStreetMap from Geofabrik extracts (ODbL). Venues, stations and closed (lifecycle) features."""
+import datetime
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+from shapely.geometry import shape
+
+from builder import categories as C
+from builder.common import actions_only, download, grow, inside, row, write_rows
+
+LICENCE = 'ODbL-1.0'
+FILTERS = ['nwr/' + ','.join(C.POI_KEYS), 'nwr/railway=station,halt'] + [f'nwr/{p}:*' for p in C.LIFECYCLE]
+TYPE = {'node': 'n', 'way': 'w', 'relation': 'r', 'n': 'n', 'w': 'w', 'r': 'r'}
+
+
+def when(ts):
+    if ts is None or ts == '':
+        return None
+    if isinstance(ts, (int, float)):
+        return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).date().isoformat()
+    return str(ts)[:10]
+
+
+def normalize(feature):
+    """One osmium geojsonseq feature -> a row, or None when it is not a place."""
+    p = dict(feature.get('properties') or {})
+    typ, oid = p.pop('@type', None), p.pop('@id', None)
+    ts, version = p.pop('@timestamp', None), p.pop('@version', None)
+    tags = {k: v for k, v in p.items() if not k.startswith('@') and isinstance(v, str)}
+    closed = C.lifecycle(tags)
+    if not (C.is_venue(tags) or closed):
+        return None
+    name = tags.get('name') or tags.get('brand')
+    if not name:
+        return None
+    g = feature.get('geometry') or {}
+    if g.get('type') == 'Point':
+        lon, lat = g['coordinates'][:2]
+        precision = 'survey'
+    else:
+        try:
+            pt = shape(g).representative_point()
+        except Exception:
+            return None
+        lon, lat = pt.x, pt.y
+        precision = 'building' if g.get('type') in ('Polygon', 'MultiPolygon') else 'line'
+    hn, street = tags.get('addr:housenumber'), tags.get('addr:street')
+    return row(
+        ref=f'osm:{TYPE.get(str(typ), str(typ))}{oid}', source='osm', name=name,
+        brand=tags.get('brand'), brand_wikidata=tags.get('brand:wikidata'), lat=lat, lon=lon, precision=precision,
+        housenumber=hn, street=street, postcode=tags.get('addr:postcode'), city=tags.get('addr:city'),
+        address=' '.join(x for x in (hn, street) if x) or None,
+        phone=tags.get('phone') or tags.get('contact:phone'),
+        website=tags.get('website') or tags.get('contact:website'),
+        opening_hours=tags.get('opening_hours'), source_date=when(ts), tags=tags,
+        extra={k: v for k, v in dict(version=version, lifecycle=closed, fhrs_id=tags.get('fhrs:id'),
+                                     check_date=tags.get('check_date') or tags.get('survey:date')).items() if v},
+    )
+
+
+def run(cmd):
+    return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def fetch(region, cache, out):
+    actions_only()
+    s, w, n, e = grow(region['bbox'], region['halo_m'])
+    tmp = Path(out) / 'osm.tmp'
+    tmp.mkdir(parents=True, exist_ok=True)
+    parts, extracts = [], []
+    for ex in region['geofabrik']:
+        pbf = download(f'https://download.geofabrik.de/{ex}-latest.osm.pbf', Path(cache) / 'osm' / (ex.replace('/', '_') + '.osm.pbf'))
+        stamp = run(['osmium', 'fileinfo', '-g', 'header.option.osmosis_replication_timestamp', str(pbf)])
+        sha = hashlib.sha256(pbf.read_bytes()).hexdigest()
+        extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha))
+        part = tmp / (ex.replace('/', '_') + '.pbf')
+        run(['osmium', 'extract', '-b', f'{w},{s},{e},{n}', '-s', 'smart', str(pbf), '-o', str(part), '--overwrite'])
+        parts.append(part)
+    box = tmp / 'box.pbf'
+    if len(parts) > 1:
+        run(['osmium', 'merge', *map(str, parts), '-o', str(box), '--overwrite'])
+    else:
+        parts[0].replace(box)
+    run(['osmium', 'tags-filter', str(box), *FILTERS, '-o', str(tmp / 'poi.pbf'), '--overwrite'])
+    run(['osmium', 'export', str(tmp / 'poi.pbf'), '-f', 'geojsonseq', '-x', 'print_record_separator=false',
+         '-a', 'type,id,timestamp,version', '-o', str(tmp / 'poi.geojsonseq'), '--overwrite'])
+    rows, seen = [], set()
+    with (tmp / 'poi.geojsonseq').open() as f:
+        for line in f:
+            r = normalize(json.loads(line))
+            if r and r['ref'] not in seen and inside([s, w, n, e], r['lat'], r['lon']):
+                seen.add(r['ref'])
+                rows.append(r)
+    write_rows(rows, Path(out) / 'osm.parquet')
+    for x in tmp.iterdir():
+        x.unlink()
+    tmp.rmdir()
+    return dict(source='osm', licence=LICENCE, rows=len(rows), extracts=extracts,
+                date=min(x['replication'] for x in extracts)[:10])

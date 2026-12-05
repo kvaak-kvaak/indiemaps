@@ -1,0 +1,189 @@
+"""Shared helpers: names, distances, a spatial grid, HTTP and Parquet I/O."""
+import collections
+import json
+import math
+import os
+import re
+import time
+import unicodedata
+import urllib.request
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+UA = 'IndieMapsBuilder/0.1 (+https://github.com/kvaak-kvaak/indiemaps)'
+EARTH_M = 6371000.0
+
+
+def actions_only():
+    """Decision D1: sources are fetched on GitHub Actions, never on a personal computer."""
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        raise SystemExit('Fetching runs on GitHub Actions only (decision D1). Use --offline with saved inputs.')
+
+
+def http_get(url, headers=None, timeout=120, tries=5):
+    h = {'User-Agent': UA, **(headers or {})}
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+                return r.read()
+        except Exception:
+            if attempt == tries - 1:
+                raise
+            time.sleep(15 * (attempt + 1))
+
+
+def download(url, path, timeout=600):
+    """Stream url to path once; an existing non-empty file is kept."""
+    path = Path(path)
+    if path.exists() and path.stat().st_size:
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(path.suffix + '.part')
+    for attempt in range(5):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': UA})
+            with urllib.request.urlopen(req, timeout=timeout) as r, part.open('wb') as f:
+                expected = r.headers.get('Content-Length')
+                size = 0
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+                    size += len(chunk)
+            if expected and size != int(expected):
+                raise IOError(f'truncated download: {size} of {expected} bytes')
+            part.replace(path)
+            return path
+        except Exception:
+            if attempt == 4:
+                raise
+            time.sleep(30 * (attempt + 1))
+
+
+# ------------------------------------------------------------------ geometry
+
+def hav(lat1, lon1, lat2, lon2):
+    la1, lo1, la2, lo2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * EARTH_M * math.asin(min(1.0, math.sqrt(h)))
+
+
+def grow(bbox, metres):
+    """bbox [S, W, N, E] grown by metres on every side."""
+    s, w, n, e = bbox
+    dlat = metres / 111320.0
+    dlon = metres / (111320.0 * math.cos(math.radians((s + n) / 2)))
+    return [s - dlat, w - dlon, n + dlat, e + dlon]
+
+
+def inside(bbox, lat, lon):
+    s, w, n, e = bbox
+    return lat is not None and lon is not None and s <= lat <= n and w <= lon <= e
+
+
+class Grid:
+    """Rows with lat/lon, bucketed for radius queries."""
+
+    def __init__(self, rows, cell=0.004):
+        self.cell = cell
+        self.g = collections.defaultdict(list)
+        for r in rows:
+            self.g[(int(r['lat'] / cell), int(r['lon'] / cell))].append(r)
+
+    def near(self, lat, lon, radius_m):
+        k = math.ceil(radius_m / 280) + 1
+        ci, cj = int(lat / self.cell), int(lon / self.cell)
+        for i in range(ci - k, ci + k + 1):
+            for j in range(cj - k, cj + k + 1):
+                for r in self.g.get((i, j), ()):
+                    d = hav(lat, lon, r['lat'], r['lon'])
+                    if d <= radius_m:
+                        yield r, d
+
+
+# ------------------------------------------------------------------ text
+
+def fold(s):
+    s = unicodedata.normalize('NFKD', s or '')
+    s = ''.join(ch for ch in s if not unicodedata.combining(ch)).lower()
+    s = s.replace('&', ' and ').replace("'s ", 's ').replace('’s ', 's ')
+    s = re.sub(r"['’`]", '', s)
+    s = re.sub(r'[^\w\s]', ' ', s)
+    return ' '.join(s.split())
+
+
+PC_RE = re.compile(r'\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b', re.I)
+
+
+def postcode(s):
+    """UK postcode without spaces, upper case; None when absent."""
+    m = PC_RE.search(s or '')
+    return (m.group(1) + m.group(2)).upper() if m else None
+
+
+ABBR = {'rd': 'road', 'ave': 'avenue', 'av': 'avenue', 'cres': 'crescent', 'dr': 'drive', 'ln': 'lane',
+        'gdns': 'gardens', 'pde': 'parade', 'cl': 'close', 'ct': 'court', 'sq': 'square', 'tce': 'terrace',
+        'st': 'street', 'hwy': 'highway'}
+NUM_STREET = re.compile(r'^(?:unit|units|shop|kiosk|flat)?\s*(\d+)[a-z]?(?:\s*[-/&]\s*\d+[a-z]?)?\s*,?\s+([a-z][a-z\s]+)$')
+
+
+def addr_key(*parts):
+    """('376', 'london road') from '376-378 London Road' and similar; None when no number+street."""
+    for text in parts:
+        for seg in (text or '').split(','):
+            m = NUM_STREET.match(fold(seg))
+            if m:
+                return m.group(1) + ' ' + ' '.join(ABBR.get(w, w) for w in m.group(2).split())
+    return None
+
+
+# ------------------------------------------------------------------ rows
+
+JSON_COLS = ('tags', 'extra')
+COLUMNS = [
+    ('ref', pa.string()), ('source', pa.string()), ('name', pa.string()), ('brand', pa.string()),
+    ('brand_wikidata', pa.string()), ('lat', pa.float64()), ('lon', pa.float64()), ('precision', pa.string()),
+    ('housenumber', pa.string()), ('street', pa.string()), ('postcode', pa.string()), ('city', pa.string()),
+    ('address', pa.string()), ('phone', pa.string()), ('website', pa.string()), ('opening_hours', pa.string()),
+    ('source_date', pa.string()), ('tags', pa.string()), ('extra', pa.string()),
+]
+SCHEMA = pa.schema(COLUMNS)
+
+
+def row(**kw):
+    """A normalised source row. tags are OSM tags; extra holds source-specific facts."""
+    r = {k: None for k, _ in COLUMNS}
+    r.update(kw)
+    r['tags'] = r['tags'] or {}
+    r['extra'] = r['extra'] or {}
+    return r
+
+
+def write_rows(rows, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out = []
+    for r in rows:
+        o = {k: r.get(k) for k, _ in COLUMNS}
+        for c in JSON_COLS:
+            o[c] = json.dumps(o[c] or {}, ensure_ascii=False, sort_keys=True)
+        out.append(o)
+    pq.write_table(pa.Table.from_pylist(out, schema=SCHEMA), path, compression='zstd')
+    return path
+
+
+def read_rows(path):
+    rows = pq.read_table(path).to_pylist()
+    for r in rows:
+        for c in JSON_COLS:
+            r[c] = json.loads(r[c] or '{}')
+    return rows
+
+
+def write_json(obj, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + '.tmp')
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1, sort_keys=False))
+    tmp.replace(path)
+    return path

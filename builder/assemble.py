@@ -1,0 +1,229 @@
+"""Places from source rows: OSM first, then ATP, then Overture; FSA attaches as evidence only.
+
+Each place keeps every member row, so every field and position stays
+traceable to its source (layer 1). Positions: provisional order below until
+the step 1 measurement settles it (PLAN 5.3). Registry rows never place a pin.
+"""
+import collections
+
+from builder import evidence
+from builder.categories import vetoed
+from builder.common import addr_key, fold, hav, inside, postcode
+from builder.match import Namer, cand, match
+
+PIN_ORDER = {'survey': 0, 'building': 1, 'brand': 2, 'aggregator': 3, 'line': 4}
+FIELD_ORDER = {'osm': 0, 'atp': 1, 'overture': 2}
+FIELDS = ('name', 'brand', 'brand_wikidata', 'phone', 'website', 'opening_hours', 'housenumber', 'street',
+          'postcode', 'city', 'address')
+OSM_DUPLICATE_M = 50
+
+
+class Place:
+    def __init__(self, anchor):
+        self.id = anchor['ref']
+        self.members = [anchor]
+        self.links = []          # (source ref, rule, metres)
+
+    def add(self, r, rule, metres):
+        self.members.append(r)
+        self.links.append(dict(ref=r['ref'], rule=rule, metres=round(metres, 1)))
+
+    def pinned(self):
+        return [m for m in self.members if m['source'] != 'fsa' and m['lat'] is not None]
+
+    def position(self):
+        m = min(self.pinned(), key=lambda m: (PIN_ORDER.get(m['precision'], 9), FIELD_ORDER.get(m['source'], 9)))
+        return dict(lat=m['lat'], lon=m['lon'], source=m['source'], ref=m['ref'], precision=m['precision'])
+
+    def anchor_cand(self):
+        """The place as a match target: its pin, its best name, its address."""
+        c = cand(self.members[0])
+        pos = self.position()
+        c.update(ref=self.id, lat=pos['lat'], lon=pos['lon'])
+        return c
+
+    def fields(self):
+        out = {}
+        ranked = sorted((m for m in self.members if m['source'] != 'fsa'), key=lambda m: FIELD_ORDER.get(m['source'], 9))
+        for k in FIELDS:
+            for m in ranked:
+                if m.get(k):
+                    out[k] = dict(value=m[k], source=m['source'], ref=m['ref'])
+                    break
+        return out
+
+    def tags(self):
+        """OSM tags: the anchor's, with gaps filled from ATP, then Overture."""
+        out = {}
+        for m in sorted(self.members, key=lambda m: FIELD_ORDER.get(m['source'], 9), reverse=True):
+            if m['source'] == 'fsa':
+                continue
+            out.update({k: v for k, v in m['tags'].items() if not k.startswith('overture:')})
+        osm = [m for m in self.members if m['source'] == 'osm']
+        if osm:
+            out.update(osm[0]['tags'])
+        return out
+
+
+def osm_duplicates(namer, rows):
+    """Merge an OSM node and a way/relation of one venue: same name key, <= 50 m, not a chain. Node wins."""
+    by_key = collections.defaultdict(list)
+    for r in rows:
+        by_key[namer.key(r['name'])].append(r)
+    merged = {}
+    for key, group in by_key.items():
+        if len(group) < 2 or len(key) < 4 or namer.is_brand(group[0]['name']):
+            continue
+        nodes = [r for r in group if r['ref'].startswith('osm:n')]
+        areas = [r for r in group if not r['ref'].startswith('osm:n')]
+        for a in areas:
+            near = [(hav(a['lat'], a['lon'], n['lat'], n['lon']), n) for n in nodes if n['ref'] not in merged.values()]
+            near = [x for x in near if x[0] <= OSM_DUPLICATE_M]
+            if len(near) == 1:
+                merged[a['ref']] = near[0][1]['ref']
+    return merged
+
+
+def build(region, rows, as_of, min_confidence):
+    """rows: {source: [row]}. Returns (places, audit, stats)."""
+    allrows = [r for rs in rows.values() for r in rs if r.get('name')]
+    namer = Namer(allrows, region.get('locality_words', ()))
+    stats = collections.defaultdict(dict)
+    osm = [r for r in rows.get('osm', []) if not r['extra'].get('lifecycle')]
+    closed_osm = [r for r in rows.get('osm', []) if r['extra'].get('lifecycle')]
+
+    dup = osm_duplicates(namer, osm)
+    places = {}
+    for r in osm:
+        if r['ref'] not in dup:
+            places[r['ref']] = Place(r)
+    by_member = {p.id: p for p in places.values()}
+    for area, node in dup.items():
+        area_row = next(r for r in osm if r['ref'] == area)
+        node_row = next(r for r in osm if r['ref'] == node)
+        places[node].add(area_row, 'osm-duplicate', hav(area_row['lat'], area_row['lon'], node_row['lat'], node_row['lon']))
+        by_member[area] = places[node]
+    stats['osm'] = dict(rows=len(rows.get('osm', [])), lifecycle=len(closed_osm), duplicates_merged=len(dup))
+
+    audit = []
+    for source in ('atp', 'overture'):
+        src = [r for r in rows.get(source, []) if r.get('name') and r['lat'] is not None]
+        links = match(namer, [cand(r) for r in src], [p.anchor_cand() for p in places.values()])
+        byref = {r['ref']: r for r in src}
+        rules = collections.Counter()
+        new = held = 0
+        for r in src:
+            hit = links.get(r['ref'])
+            if hit:
+                rule, y, d = hit
+                places[y['ref']].add(r, rule, d)
+                by_member[r['ref']] = places[y['ref']]
+                rules[rule] += 1
+                continue
+            if source == 'overture':
+                conf = r['extra'].get('confidence') or 0
+                status = (r['extra'].get('operating_status') or '').lower()
+                if conf < min_confidence or status in ('closed', 'permanently_closed', 'temporarily_closed'):
+                    audit.append(dict(ref=r['ref'], name=r['name'], reason='overture_unmatched_below_gate',
+                                      confidence=conf, operating_status=status or None, lat=r['lat'], lon=r['lon']))
+                    held += 1
+                    continue
+            places[r['ref']] = Place(byref[r['ref']])
+            by_member[r['ref']] = places[r['ref']]
+            new += 1
+        stats[source] = dict(rows=len(src), linked=sum(rules.values()), rules=dict(rules), new_places=new,
+                             held_below_gate=held)
+
+    # FSA: evidence only. Exact OSM fhrs:id first, then the matcher for the rest.
+    fsa = [r for r in rows.get('fsa', []) if r['extra'].get('in_scope', True)]
+    fsa_by_id = {r['ref'][4:]: r for r in fsa}
+    exact = 0
+    linked_fsa = set()
+    for p in list(places.values()):
+        for m in p.members:
+            fid = m['source'] == 'osm' and m['extra'].get('fhrs_id')
+            r = fid and fsa_by_id.get(str(fid).strip())
+            if r and r['ref'] not in linked_fsa and namer.compare(r['name'], m['name'])[0]:
+                p.add(r, 'fhrs-id', hav(r['lat'], r['lon'], m['lat'], m['lon']) if r['lat'] else -1)
+                linked_fsa.add(r['ref'])
+                exact += 1
+    rest = [r for r in fsa if r['ref'] not in linked_fsa and r['lat'] is not None]
+    links = match(namer, [cand(r) for r in rest], [p.anchor_cand() for p in places.values()])
+    rules = collections.Counter()
+    for r in rest:
+        hit = links.get(r['ref'])
+        if hit:
+            rule, y, d = hit
+            places[y['ref']].add(r, rule, d)
+            rules[rule] += 1
+        else:
+            audit.append(dict(ref=r['ref'], name=r['name'], reason='fsa_unmatched', lat=r['lat'], lon=r['lon'],
+                              business_type=r['extra'].get('business_type')))
+    stats['fsa'] = dict(rows=len(rows.get('fsa', [])), in_scope=len(fsa), linked_by_fhrs_id=exact,
+                        linked_by_matcher=sum(rules.values()), rules=dict(rules),
+                        no_coordinates=sum(1 for r in fsa if r['lat'] is None))
+
+    out = []
+    for p in places.values():
+        pos = p.position()
+        ev = evidence.assess(p.members, as_of)
+        out.append(dict(
+            id=p.id, name=p.fields().get('name', {}).get('value'), position=pos,
+            in_region=inside(region['bbox'], pos['lat'], pos['lon']),
+            sources=sorted({m['source'] for m in p.members}), refs=[m['ref'] for m in p.members],
+            links=p.links, fields=p.fields(), tags=p.tags(), **ev,
+            member_names=sorted({m['name'] for m in p.members if m.get('name')}),
+            member_addresses=sorted({m['address'] for m in p.members if m.get('address')}),
+            positions=[dict(ref=m['ref'], source=m['source'], precision=m['precision'], lat=m['lat'], lon=m['lon'])
+                       for m in p.pinned()],
+        ))
+    for r in closed_osm:
+        audit.append(dict(ref=r['ref'], name=r['name'], reason='osm_lifecycle', lifecycle=r['extra']['lifecycle'],
+                          lat=r['lat'], lon=r['lon']))
+    return out, audit, dict(stats), namer
+
+
+def place_cand(p):
+    """A built place as a match target."""
+    f = {k: v['value'] for k, v in p['fields'].items()}
+    return dict(ref=p['id'], name=p['name'], brand=f.get('brand'), lat=p['position']['lat'], lon=p['position']['lon'],
+                pc=postcode(f.get('postcode')) or postcode(f.get('address')), addr=addr_key(f.get('address')),
+                veto=vetoed(p['tags']))
+
+
+def answer_key(namer, rows, places):
+    """Score the matcher alone (no fhrs:id) on OSM's fhrs:id links (PLAN 5.4)."""
+    fsa = {r['ref'][4:]: r for r in rows.get('fsa', []) if r['lat'] is not None}
+    osm = [r for r in rows.get('osm', []) if not r['extra'].get('lifecycle')]
+    key, stale = {}, []
+    for r in osm:
+        fid = str(r['extra'].get('fhrs_id') or '').strip()
+        if not fid:
+            continue
+        if fid in fsa:
+            key[fsa[fid]['ref']] = r['ref']
+        else:
+            stale.append(dict(osm=r['ref'], name=r['name'], fhrs_id=fid))
+    # Matched against places, not raw rows: landing on the merged duplicate of the right venue is right.
+    refs = {p['id']: set(p['refs']) for p in places}
+    links = match(namer, [cand(fsa[k[4:]]) for k in key], [place_cand(p) for p in places])
+    found = sum(1 for f, o in key.items() if links.get(f) and o in refs[links[f][1]['ref']])
+    wrong = [dict(fsa=f, fsa_name=fsa[f[4:]]['name'], expected=o, got=links[f][1]['ref'], got_name=links[f][1]['name'],
+                  rule=links[f][0], metres=round(links[f][2], 1))
+             for f, o in key.items() if links.get(f) and o not in refs[links[f][1]['ref']]]
+    missed = [dict(fsa=f, fsa_name=fsa[f[4:]]['name'], expected=o) for f, o in key.items() if not links.get(f)]
+    # A key pair whose names share nothing is likely a stale or reused id, not a matcher miss.
+    names = {r['ref']: r['name'] for r in osm}
+    unrelated = [m for m in missed if not namer.compare(m['fsa_name'], names[m['expected']])[0]]
+    return dict(pairs=len(key), found=found, wrong=len(wrong), missed=len(missed),
+                missed_names_unrelated=len(unrelated),
+                recall=round(found / len(key), 4) if key else None,
+                precision=round(found / (found + len(wrong)), 4) if found + len(wrong) else None,
+                stale_ids=len(stale), wrong_examples=wrong[:40], missed_examples=missed[:40], stale_examples=stale[:40])
+
+
+def name_index(places):
+    idx = collections.defaultdict(list)
+    for p in places:
+        idx[fold(p['name'] or '')].append(p)
+    return idx

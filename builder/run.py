@@ -1,0 +1,82 @@
+"""Build one region: fetch (Actions only) and build.
+
+  python -m builder.run --region southend --fetch --out out     # on Actions
+  python -m builder.run --region southend --out out             # rebuild from out/inputs
+"""
+import argparse
+import csv
+import datetime
+import gzip
+import json
+import traceback
+from pathlib import Path
+
+from builder import assemble, report, specimens
+from builder.common import read_rows, write_json
+from builder.sources import atp, fsa, osm, overture
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCES = {'osm': osm, 'atp': atp, 'overture': overture, 'fsa': fsa}
+REQUIRED = {'osm'}
+
+
+def fetch(region, cache, inputs):
+    snaps = {}
+    for name, mod in SOURCES.items():
+        try:
+            snaps[name] = mod.fetch(region, cache, inputs)
+            print(f'{name}: {snaps[name]["rows"]} rows', flush=True)
+        except Exception as e:
+            traceback.print_exc()
+            snaps[name] = dict(source=name, error=f'{type(e).__name__}: {e}')
+            if name in REQUIRED:
+                write_json(snaps, inputs / 'snapshots.json')
+                raise
+    write_json(snaps, inputs / 'snapshots.json')
+    return snaps
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--region', required=True)
+    ap.add_argument('--out', type=Path, required=True)
+    ap.add_argument('--cache', type=Path, default=Path('cache'))
+    ap.add_argument('--fetch', action='store_true')
+    ap.add_argument('--as-of', default=datetime.date.today().isoformat())
+    a = ap.parse_args()
+    region = json.loads((ROOT / 'regions' / f'{a.region}.json').read_text())
+    inputs = a.out / 'inputs'
+    snaps = fetch(region, a.cache, inputs) if a.fetch else json.loads((inputs / 'snapshots.json').read_text())
+    rows = {n: read_rows(inputs / f'{n}.parquet') for n in SOURCES if (inputs / f'{n}.parquet').exists() and 'error' not in snaps.get(n, {})}
+    as_of = datetime.date.fromisoformat(a.as_of)
+    places, audit, stats, namer = assemble.build(region, rows, as_of, region.get('overture_min_confidence', 0.77))
+    key = assemble.answer_key(namer, rows, places)
+    cases = specimens.run(region['id'], places)
+    pos, review = report.positions(places)
+    s = report.summary(region, snaps, stats, places, audit, key, cases, pos)
+    out = a.out
+    with gzip.open(out / 'places.jsonl.gz', 'wt') as f:
+        for p in places:
+            if p['in_region']:
+                f.write(json.dumps(p, ensure_ascii=False, separators=(',', ':')) + '\n')
+    with gzip.open(out / 'audit.jsonl.gz', 'wt') as f:
+        for x in audit:
+            f.write(json.dumps(x, ensure_ascii=False) + '\n')
+    write_json(s, out / 'report.json')
+    write_json(key, out / 'answer-key.json')
+    (out / 'report.md').write_text(report.markdown(s, key))
+    write_json(report.review_geojson(review), out / 'positions-review.geojson')
+    with (out / 'positions-review.csv').open('w', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['metres', 'name', 'place', 'other_source', 'other_ref', 'osm_precision', 'osm_lat', 'osm_lon', 'other_lat', 'other_lon', 'verdict'])
+        for r in review:
+            w.writerow([r['metres'], r['name'], r['place'], r['source'], r['other'], r['osm_precision'],
+                        r['osm'][1], r['osm'][0], r['other_at'][1], r['other_at'][0], ''])
+    print(report.markdown(s, key))
+    failed = [c for c in cases if c['status'] == 'fail']
+    if failed:
+        raise SystemExit(f'{len(failed)} named cases failed: {[c["id"] for c in failed]}')
+
+
+if __name__ == '__main__':
+    main()

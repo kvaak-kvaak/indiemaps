@@ -1,0 +1,66 @@
+# Named cases from the OG and Fresh handoffs, checked on every build (PLAN 5.4).
+# A selector finds places by name (folded, contained in a member's name),
+# optionally narrowed by address text or a source ref.
+# status: pending marks a case whose machinery arrives in a later step.
+
+southend:
+  - id: pallavas-kwikfit-shared-site
+    why: No. 61 London Road is a shared site; a restaurant and a tyre centre are two places.
+    separate:
+      - {name: pallavas}
+      - {name: kwik fit, address: london road}
+
+  - id: fireaway-branches-separate
+    why: Same brand at 356 and 376-378 London Road; indistinguishable paperwork must not merge them.
+    separate:
+      - {name: fireaway, address: "356"}
+      - {name: fireaway, address: "376"}
+
+  - id: fireaway-376-378-single
+    why: The 376-378 London Road branch is one record, not one per house number.
+    single: {name: fireaway, address: "376"}
+
+  - id: nagawa-gogi-turnover
+    why: 2 Queens Road changed from Nagawa to Gogi; FSA delisted Nagawa (1426811).
+    not_open: {name: nagawa}
+
+  - id: pugzies-kiosk-merge
+    why: FSA 513242 (Pugzie's Kiosk 7) is the OSM way 90626963.
+    linked: [{ref: "fsa:513242"}, {ref: "osm:w90626963"}]
+
+  - id: pier-railway-segments
+    why: The pier railway's OSM segments are distinct ways, not duplicates of each other.
+    distinct: {name: pier railway, source: osm}
+
+  - id: parmar-dental-far-apart
+    why: Two Parmar Dental records 5.3 km apart are different branches or a misplaced node, never one place.
+    distinct: {name: parmar dental, source: osm}
+
+  - id: beach-hut-surveyed-position
+    why: The pin sits where OSM surveyed it, not at a register position 1.5 km away.
+    pin_source: {select: {name: beach hut}, source: osm}
+
+  - id: costa-express-in-nisa
+    why: A Costa Express machine inside a Nisa is a service of the store, not a separate pin.
+    pending: step 2 (services attached to a host)
+
+  - id: photo-me-booths
+    why: Photo-Me booths are separate pieces of equipment, kept apart and searchable.
+    pending: step 2 (services attached to a host)
+
+  - id: halfway-house-trio
+    why: Three records named Halfway House; the handoff case needs re-reading before it can be pinned.
+    pending: step 1 report (needs the case details)
+
+london:
+  - id: tako-alias
+    why: '"tako", "ta-ko" and "ta ko n16" all find TA-KO.'
+    pending: step 2
+  - id: kingsland-road-392-418
+    why: 392 and 418 Kingsland Road are different places.
+    pending: step 2
+
+helsinki:
+  - id: marski-sokos-torni-citybox
+    why: Hotel pins for Marski and Sokos Torni, and Citybox.
+    pending: step 4

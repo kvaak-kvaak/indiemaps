@@ -1,0 +1,54 @@
+name: build
+# Runs on pushes to the builder branch while it is not the default branch;
+# manual and scheduled runs need it on the default branch (decision D9).
+on:
+  push:
+    branches: [builder]
+    paths: ['builder/**', 'regions/**', 'tests/specimens.yaml', 'requirements.txt', '.github/workflows/build.yml']
+  workflow_dispatch:
+    inputs:
+      region:
+        default: southend
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  region:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      REGION: ${{ inputs.region || 'southend' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool > /dev/null
+          python -m pip install --quiet -r requirements.txt
+          osmium --version | head -1
+      - name: Newest AllThePlaces run
+        id: atp
+        run: echo "run=$(python -c 'from builder.sources.atp import latest_run; print(latest_run())')" >> "$GITHUB_OUTPUT"
+      - name: National AllThePlaces file, once per run
+        uses: actions/cache@v4
+        with:
+          path: cache/atp/*.parquet
+          key: atp-GB-${{ steps.atp.outputs.run }}
+      - name: Fetch and build
+        run: python -m builder.run --region "$REGION" --fetch --out out --cache cache
+      - name: Report
+        if: always()
+        run: |
+          [ -f out/report.md ] && cat out/report.md >> "$GITHUB_STEP_SUMMARY" || echo "No report written." >> "$GITHUB_STEP_SUMMARY"
+          [ -f out/inputs/snapshots.json ] && cat out/inputs/snapshots.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.REGION }}-build
+          path: out/
+          retention-days: 14

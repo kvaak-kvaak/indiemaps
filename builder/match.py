@@ -1,0 +1,242 @@
+"""Cross-source name matcher v3 (decision D3; research/name-matching/REPORT.md).
+
+Name similarity weights words by rarity over every name in the box, so a
+shared rare word counts and a shared common one ("fish", "station") doesn't.
+Rules, strictest first:
+
+  equal          both names covered (>= 85% of word weight) by the other;
+                 <= 150 m (75 m for chains), or <= 400 m (250 m) when postcode
+                 or street+number agree
+  contained      the shorter name covered by the longer with enough rare
+                 information, or a chain brand that prefixes the other;
+                 <= 75 m, or <= 250 m when postcode or street+number agree
+  same-address   street+number equal and a rare word shared; <= 150 m
+  equal-unique-far  a long, rare, non-chain name with exactly one twin within 3 km
+
+Any rule fails when both postcodes are known and differ (except 'equal' at
+<= 50 m), or when the candidate is a school, park or playground.
+"""
+import collections
+import math
+import re
+
+from rapidfuzz.distance import JaroWinkler, Levenshtein
+
+from builder.categories import vetoed
+from builder.common import Grid, addr_key, fold, hav, postcode
+
+INFO_MIN = 7.0      # about: a word used by <= ~0.1% of names in the box
+INFO_NEAR = 4.5     # allowed within 30 m
+FAR_M = 3000
+RARE_TOKEN = 6.5
+
+GENERIC = {'the', 'and', 'ltd', 'limited', 'plc', 'llp', 'co', 'uk', 'restaurant', 'restaurants', 'cafe',
+           'bar', 'takeaway', 'take', 'away', 'pub', 'bistro', 'company', 'group', 'of', 'at',
+           'store', 'stores', 'shop', 'branch', 'mr', 'mrs', 'ms', 'miss'}
+SHORT_HYPHEN = re.compile(r'\b(\w{1,3})-(\w{1,3})\b')
+COOP = re.compile(r'\bco-?operative\b', re.I)
+FORMAT = {'express', 'extra', 'metro', 'local', 'superstore', 'food', 'foodhall', 'petrol', 'supermarket',
+          'convenience', 'pharmacy', 'kitchen'}
+# Brand formats also in their plural-stripped spelling ('express' -> 'expres').
+FORMAT |= {f[:-1] for f in FORMAT if len(f) >= 5 and f.endswith('s')}
+SPLIT = re.compile(r'\s[-–|/+]\s|\s*/\s*|\s\+\s')
+TRADING = re.compile(r'\b(?:t/a|ta|trading as)\b[:\s]+(.+)$', re.I)
+ORDER = {'equal': 0, 'contained': 1, 'same-address': 2, 'equal-unique-far': 3}
+
+
+def core(name):
+    """Trading name: after 't/a', before a ' - branch' suffix, without brackets."""
+    n = name or ''
+    m = TRADING.search(n)
+    if m and ('/' in n[:m.start() + 4] or 'trading as' in n.lower()):
+        n = m.group(1)
+    n = re.sub(r'\([^)]*\)', ' ', n)
+    return re.split(r'\s[-–|]\s', n)[0]
+
+
+def aliases(name):
+    out = [name]
+    out += re.findall(r'\(([^)]+)\)', name)
+    m = re.search(r'\b(?:t/a|trading as)\b[:\s]+(.+)$', name, re.I)
+    if m:
+        out.append(m.group(1))
+    parts = SPLIT.split(name)
+    if len(parts) > 1:
+        out += parts
+    return [a for a in dict.fromkeys(x.strip() for x in out) if a and re.search(r'\w', a)]
+
+
+def ntoks(name, heads=(), locality=()):
+    name = COOP.sub('coop', SHORT_HYPHEN.sub(r'\1\2', name or ''))
+    out = []
+    for t in fold(core(name)).split():
+        if t in GENERIC or t in locality:
+            continue
+        if len(t) >= 5 and t.endswith('s'):
+            t = t[:-1]
+        out.append(t)
+    # glue runs of 1-2 letter tokens ("ta ko" -> "tako")
+    glued, buf = [], ''
+    for t in out:
+        if len(t) <= 2 and not t.isdigit():
+            buf += t
+            continue
+        if buf:
+            glued.append(buf)
+            buf = ''
+        glued.append(t)
+    if buf:
+        glued.append(buf)
+    if glued and glued[0] in heads and len(glued) > 1:
+        glued = [glued[0]] + [t for t in glued[1:] if t not in FORMAT]
+    return glued
+
+
+def cand(r):
+    """A source row as a match candidate."""
+    return dict(ref=r['ref'], name=r['name'], brand=r.get('brand'), lat=r['lat'], lon=r['lon'],
+                pc=postcode(r.get('postcode')) or postcode(r.get('address')),
+                addr=addr_key(r.get('address')), veto=vetoed(r.get('tags') or {}))
+
+
+class Namer:
+    def __init__(self, records, locality=()):
+        self.locality = {fold(w).replace(' ', '') for w in locality} | {fold(w) for w in locality}
+        self.heads = {'coop'}
+        for r in records:
+            if r.get('brand'):
+                t = ntoks(r['brand'], locality=self.locality)
+                if t and len(t[0]) >= 4:
+                    self.heads.add(t[0])
+        self.brands = set()
+        for r in records:
+            if r.get('brand'):
+                c = ''.join(self.toks(r['brand']))
+                if len(c) >= 3:
+                    self.brands.add(c)
+        self.df = collections.Counter()
+        for r in records:
+            self.df.update(set(self.toks(r['name'])))
+        self.n = len(records)
+
+    def toks(self, name):
+        return ntoks(name, self.heads, self.locality)
+
+    def key(self, name):
+        return ''.join(self.toks(name))
+
+    def is_brand(self, name):
+        t = self.toks(name)
+        return ''.join(t) in self.brands or (len(t) == 1 and t[0] in self.heads)
+
+    def idf(self, t):
+        return math.log((self.n + 1) / (self.df.get(t, 0) + 1))
+
+    def cover(self, a, b):
+        """Weight share of tokens in a that find a partner in b, and their information."""
+        tot = got = 0.0
+        for t in a:
+            w = self.idf(t)
+            tot += w
+            best = 0.0
+            for u in b:
+                if t == u:
+                    best = 1.0
+                    break
+                if len(t) >= 5 and len(u) >= 5 and (Levenshtein.distance(t, u) <= 1
+                                                    or JaroWinkler.similarity(t, u) >= 0.94):
+                    best = max(best, 0.9)
+            got += w * best
+        return (got / tot if tot else 0.0), got
+
+    def compare(self, na, nb):
+        best = (None, 0.0)
+        rank = {'equal': 0, 'contained': 1, 'partial': 2, None: 3}
+        for x in aliases(na or ''):
+            for y in aliases(nb or ''):
+                r = self.compare1(x, y)
+                if (rank[r[0]], -r[1]) < (rank[best[0]], -best[1]):
+                    best = r
+        return best
+
+    def compare1(self, na, nb):
+        a, b = self.toks(na), self.toks(nb)
+        if not a or not b:
+            return None, 0.0
+        ca, cb = ''.join(a), ''.join(b)
+        if ca == cb:
+            return 'equal', sum(self.idf(t) for t in a)
+        ab, info_ab = self.cover(a, b)
+        ba, info_ba = self.cover(b, a)
+        if ab >= 0.85 and ba >= 0.85:
+            return 'equal', max(info_ab, info_ba)
+        short_cov, info = (ab, info_ab) if len(ca) <= len(cb) else (ba, info_ba)
+        shorter, longer = (ca, cb) if len(ca) <= len(cb) else (cb, ca)
+        if short_cov >= 0.85 and info >= INFO_NEAR:
+            return 'contained', info
+        lt = b if len(ca) <= len(cb) else a
+        if len(shorter) >= 6 and any(''.join(lt[i:j]) == shorter
+                                     for i in range(len(lt)) for j in range(i + 1, len(lt) + 1)):
+            return 'contained', self.idf(shorter)
+        if shorter in self.brands and longer.startswith(shorter):
+            return 'contained', 99.0
+        rare_shared = max((self.idf(t) for t in set(a) & set(b)), default=0.0)
+        if rare_shared >= RARE_TOKEN:
+            return 'partial', rare_shared
+        return None, 0.0
+
+
+def decide(namer, x, y, d):
+    if y.get('veto'):
+        return None
+    rel, info = namer.compare(x['name'], y['name'])
+    pc_both = bool(x.get('pc') and y.get('pc'))
+    pc_same = pc_both and x['pc'] == y['pc']
+    addr_same = bool(x.get('addr') and y.get('addr') and x['addr'] == y['addr'])
+    if pc_both and not pc_same and not (rel == 'equal' and d <= 50):
+        return None
+    agree = pc_same or addr_same
+    chain = namer.is_brand(x['name']) or namer.is_brand(y['name'])
+    if rel == 'equal' and (d <= (75 if chain else 150) or (agree and d <= (250 if chain else 400))):
+        return 'equal'
+    if rel == 'contained' and (info >= INFO_MIN or d <= 30) and (d <= 75 or (agree and d <= 250)):
+        return 'contained'
+    if rel in ('contained', 'partial') and addr_same and d <= 150:
+        return 'same-address'
+    return None
+
+
+def match(namer, xs, ys, radius=400):
+    """1:1 links {x ref: (rule, y, metres)}: each x takes its best y, each y keeps its best x."""
+    grid = Grid(ys)
+    by_key = collections.defaultdict(list)
+    for y in ys:
+        by_key[namer.key(y['name'])].append(y)
+    xs_key = collections.defaultdict(list)
+    for x in xs:
+        xs_key[namer.key(x['name'])].append(x)
+    prop = {}
+    for x in xs:
+        c = namer.key(x['name'])
+        if len(c) >= 5 and not namer.is_brand(x['name']) and sum(namer.idf(t) for t in namer.toks(x['name'])) >= INFO_MIN:
+            far = [(y, hav(x['lat'], x['lon'], y['lat'], y['lon'])) for y in by_key.get(c, ())]
+            far = [(y, d) for y, d in far if d <= FAR_M]
+            twins = [o for o in xs_key[c] if hav(o['lat'], o['lon'], x['lat'], x['lon']) <= FAR_M]
+            if len(far) == 1 and len(twins) == 1 and far[0][1] > radius and not far[0][0].get('veto'):
+                y, d = far[0]
+                if not (x.get('pc') and y.get('pc') and x['pc'][:-3] != y['pc'][:-3]):
+                    prop[x['ref']] = ('equal-unique-far', y, d)
+                    continue
+        best = None
+        for y, d in grid.near(x['lat'], x['lon'], radius):
+            rule = decide(namer, x, y, d)
+            if rule and (best is None or (ORDER[rule], d) < (ORDER[best[0]], best[2])):
+                best = (rule, y, d)
+        if best:
+            prop[x['ref']] = best
+    taken = {}
+    for xref, (rule, y, d) in prop.items():
+        cur = taken.get(y['ref'])
+        if cur is None or (ORDER[rule], d) < (ORDER[cur[1]], cur[2]):
+            taken[y['ref']] = (xref, rule, d)
+    return {xref: v for xref, v in prop.items() if taken[v[1]['ref']][0] == xref}

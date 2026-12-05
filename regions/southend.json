@@ -1,0 +1,15 @@
+{
+  "id": "southend",
+  "name": "Southend-on-Sea",
+  "country": "GB",
+  "tz": "Europe/London",
+  "bbox": [51.505, 0.615, 51.575, 0.825],
+  "halo_m": 500,
+  "geofabrik": ["europe/united-kingdom/england/essex"],
+  "fsa_authorities": ["Southend-On-Sea", "Rochford", "Castle Point"],
+  "overture_min_confidence": 0.77,
+  "locality_words": ["southend", "southend-on-sea", "leigh", "leigh-on-sea", "westcliff", "westcliff-on-sea",
+                     "on", "sea", "essex", "shoeburyness", "shoebury", "thorpe", "bay", "southchurch",
+                     "prittlewell", "eastwood", "hadleigh", "benfleet", "rochford", "rayleigh", "canvey",
+                     "island", "hockley", "chalkwell"]
+}

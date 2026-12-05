@@ -1,0 +1,93 @@
+import datetime
+
+from builder import assemble, specimens
+from builder.common import row
+
+REGION = {'id': 'test', 'bbox': [51.50, 0.60, 51.60, 0.85], 'locality_words': ['southend']}
+AS_OF = datetime.date(2026, 12, 5)
+NEAR = 0.0002   # about 22 m of latitude
+
+
+def osm(ref, name, lat, lon, **tags):
+    extra = {'fhrs_id': tags.pop('fhrs_id')} if 'fhrs_id' in tags else {}
+    return row(ref=ref, source='osm', name=name, lat=lat, lon=lon, precision='survey' if ref.startswith('osm:n') else 'building',
+               brand=tags.get('brand'), source_date='2026-06-01', tags=dict(tags, name=name), extra=extra)
+
+
+def rows():
+    filler = [osm(f'osm:n9{i}', f'Shop {w}', 51.52 + i * 0.0005, 0.65, shop='yes')
+              for i, w in enumerate('alpha beta gamma delta epsilon zeta eta theta iota kappa'.split())]
+    return {
+        'osm': filler + [
+            osm('osm:n1', 'Papitos', 51.54, 0.71, amenity='restaurant', fhrs_id='1'),
+            osm('osm:w2', 'Papitos', 51.54 + NEAR, 0.71, amenity='restaurant'),
+            osm('osm:n3', 'Tesco Express', 51.55, 0.72, shop='convenience', brand='Tesco'),
+        ],
+        'atp': [row(ref='atp:tesco_gb/9', source='atp', name='Tesco Express', brand='Tesco', lat=51.55 + NEAR / 2, lon=0.72,
+                    precision='brand', source_date='2026-11-30', opening_hours='Mo-Su 06:00-23:00', tags={'shop': 'convenience'},
+                    extra={'spider': 'tesco_gb'})],
+        'overture': [
+            row(ref='ovt:a', source='overture', name='Moonfish Cafe', lat=51.53, lon=0.70, precision='aggregator',
+                source_date='2026-11-19', tags={'amenity': 'cafe'}, extra={'confidence': 0.92}),
+            row(ref='ovt:b', source='overture', name='Probably Gone Ltd', lat=51.53, lon=0.75, precision='aggregator',
+                source_date='2026-11-19', tags={}, extra={'confidence': 0.4}),
+        ],
+        'fsa': [
+            row(ref='fsa:1', source='fsa', name='Papitos', lat=51.5409, lon=0.711, precision='postcode',
+                source_date='2025-05-01', extra={'in_scope': True}),
+            row(ref='fsa:2', source='fsa', name='Zanzibar Grill', lat=51.51, lon=0.80, precision='postcode',
+                source_date='2025-05-01', extra={'in_scope': True}),
+        ],
+    }
+
+
+def built():
+    r = rows()
+    places, audit, stats, namer = assemble.build(REGION, r, AS_OF, 0.77)
+    return r, {p['id']: p for p in places}, audit, stats, namer
+
+
+def test_osm_node_and_way_of_one_venue_merge_and_the_node_pins():
+    _, places, _, stats, _ = built()
+    p = places['osm:n1']
+    assert 'osm:w2' in p['refs'] and 'osm:w2' not in places
+    assert p['position']['ref'] == 'osm:n1' and stats['osm']['duplicates_merged'] == 1
+
+
+def test_atp_attaches_and_fills_hours_without_moving_the_pin():
+    _, places, *_ = built()
+    p = places['osm:n3']
+    assert 'atp:tesco_gb/9' in p['refs'] and p['position']['source'] == 'osm'
+    assert p['fields']['opening_hours'] == {'value': 'Mo-Su 06:00-23:00', 'source': 'atp', 'ref': 'atp:tesco_gb/9'}
+    assert p['status'] == 'open'
+
+
+def test_overture_gate_and_fsa_evidence_only():
+    _, places, audit, stats, _ = built()
+    assert 'ovt:a' in places and 'ovt:b' not in places
+    reasons = {a['ref']: a['reason'] for a in audit}
+    assert reasons['ovt:b'] == 'overture_unmatched_below_gate' and reasons['fsa:2'] == 'fsa_unmatched'
+    assert 'fsa:1' in places['osm:n1']['refs'] and stats['fsa']['linked_by_fhrs_id'] == 1
+    assert all(not p['id'].startswith('fsa:') and p['position']['source'] != 'fsa' for p in places.values())
+
+
+def test_answer_key_scores_the_matcher_alone():
+    r, places, _, _, namer = built()
+    key = assemble.answer_key(namer, r, list(places.values()))
+    assert key['pairs'] == 1 and key['found'] == 1 and key['wrong'] == 0
+
+
+def test_specimen_checks():
+    _, places, *_ = built()
+    ps = list(places.values())
+    assert specimens.check({'separate': [{'name': 'papitos'}, {'name': 'tesco'}]}, ps)[0] == 'pass'
+    assert specimens.check({'linked': [{'ref': 'fsa:1'}, {'ref': 'osm:w2'}]}, ps)[0] == 'pass'
+    assert specimens.check({'distinct': {'name': 'papitos', 'source': 'osm'}}, ps)[0] == 'fail'
+    assert specimens.check({'pin_source': {'select': {'name': 'moonfish'}, 'source': 'osm'}}, ps)[0] == 'fail'
+    assert specimens.check({'single': {'name': 'nobody here'}}, ps)[0] == 'not_found'
+    assert specimens.check({'pending': 'later'}, ps)[0] == 'pending'
+
+
+def test_specimens_file_parses():
+    cases = specimens.load('southend')
+    assert len(cases) >= 10 and all('id' in c and 'why' in c for c in cases)

@@ -1,0 +1,76 @@
+import io
+import json
+import zipfile
+
+from builder.sources import atp, fsa, osm, overture
+
+
+def osm_feature(geom, **props):
+    return {'type': 'Feature', 'geometry': geom, 'properties': props}
+
+
+def test_osm_node_is_a_surveyed_place():
+    r = osm.normalize(osm_feature({'type': 'Point', 'coordinates': [0.71, 51.54]}, **{
+        '@type': 'node', '@id': 123, '@timestamp': 1700000000, '@version': 3, 'amenity': 'cafe', 'name': 'Cafe X',
+        'addr:housenumber': '12', 'addr:street': 'High Street', 'fhrs:id': '555'}))
+    assert r['ref'] == 'osm:n123' and r['precision'] == 'survey'
+    assert r['address'] == '12 High Street' and r['extra']['fhrs_id'] == '555'
+    assert r['source_date'] == '2023-11-14' and r['tags']['amenity'] == 'cafe'
+
+
+def test_osm_building_pin_is_inside_the_outline():
+    ring = [[0.70, 51.50], [0.72, 51.50], [0.72, 51.52], [0.70, 51.52], [0.70, 51.50]]
+    r = osm.normalize(osm_feature({'type': 'Polygon', 'coordinates': [ring]},
+                                  **{'@type': 'way', '@id': 9, 'shop': 'bakery', 'name': 'Buns'}))
+    assert r['ref'] == 'osm:w9' and r['precision'] == 'building'
+    assert 0.70 < r['lon'] < 0.72 and 51.50 < r['lat'] < 51.52
+
+
+def test_osm_skips_street_furniture_and_keeps_closures():
+    pt = {'type': 'Point', 'coordinates': [0.7, 51.5]}
+    assert osm.normalize(osm_feature(pt, **{'@type': 'node', '@id': 1, 'amenity': 'bench', 'name': 'Bench'})) is None
+    assert osm.normalize(osm_feature(pt, **{'@type': 'node', '@id': 2, 'amenity': 'cafe'})) is None
+    closed = osm.normalize(osm_feature(pt, **{'@type': 'node', '@id': 3, 'disused:shop': 'bakery', 'name': 'Old Buns'}))
+    assert closed['extra']['lifecycle'] == 'disused:shop=bakery'
+
+
+def test_atp_feature_lines():
+    assert atp.feature_props(b'{"type":"Feature","properties":{"ref":"1"}},\n') == {'ref': '1'}
+    assert atp.feature_props(b'{"type":"Feature","properties":{"ref":"2"}}]}\n') == {'ref': '2'}
+    assert atp.feature_props(b'garbage\n') is None
+
+
+def test_atp_zip_keeps_brands_in_country():
+    head = b'{"type":"FeatureCollection","dataset_attributes":{"@spider":"tesco_gb","spider:collection_time":"2026-11-30T01:02:03","lineage":"S_ATP_BRANDS"},"features":[\n'
+    gb = {'type': 'Feature', 'properties': {'ref': '7', 'name': 'Tesco Express', 'brand': 'Tesco', 'shop': 'convenience',
+                                            'addr:country': 'GB', '@spider': 'tesco_gb'},
+          'geometry': {'type': 'Point', 'coordinates': [0.71, 51.54]}}
+    fr = dict(gb, properties=dict(gb['properties'], ref='8'), geometry={'type': 'Point', 'coordinates': [2.35, 48.85]})
+    body = head + json.dumps(gb).encode() + b',\n' + json.dumps(fr).encode() + b'\n]}\n'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('output/tesco_gb.geojson', body)
+    rows, ledger = atp.read_zip(io.BytesIO(buf.getvalue()), 'GB')
+    assert [r['ref'] for r in rows] == ['atp:tesco_gb/7']
+    assert rows[0]['source_date'] == '2026-11-30' and rows[0]['tags']['shop'] == 'convenience'
+    assert ledger['tesco_gb']['in_country'] == 1 and ledger['tesco_gb']['features'] == 2
+
+
+def test_fsa_both_collection_shapes():
+    e = {'FHRSID': 42, 'BusinessName': 'Papitos', 'BusinessType': 'Restaurant/Cafe/Canteen', 'AddressLine1': '1 High St',
+         'AddressLine4': 'Southend-on-sea', 'PostCode': 'SS1 1AA', 'RatingValue': '5', 'RatingDate': '2025-03-01T00:00:00',
+         'Geocode': {'Longitude': '0.71', 'Latitude': '51.54'}, 'LocalAuthorityName': 'Southend-On-Sea'}
+    for coll in ([e], {'EstablishmentDetail': [e]}):
+        items = fsa.establishments({'FHRSEstablishment': {'EstablishmentCollection': coll}})
+        r = fsa.normalize(items[0])
+        assert r['ref'] == 'fsa:42' and r['precision'] == 'postcode' and r['lat'] == 51.54
+        assert r['extra']['in_scope'] and r['tags'] == {'amenity': 'restaurant'} and r['source_date'] == '2025-03-01'
+    mobile = fsa.normalize(dict(e, BusinessType='Mobile caterer', Geocode=None))
+    assert mobile['extra']['in_scope'] is False and mobile['lat'] is None
+
+
+def test_overture_maps_category_to_osm_tags():
+    r = overture.normalize({'id': 'abc', 'name': 'Sushi Go', 'category': 'japanese_restaurant', 'confidence': 0.91,
+                            'lat': 51.54, 'lon': 0.71, 'datasets': ['meta'], 'phone': '+441702000000'}, '2026-11-19.0')
+    assert r['ref'] == 'ovt:abc' and r['tags']['amenity'] == 'restaurant' and r['tags']['cuisine'] == 'japanese'
+    assert r['extra']['confidence'] == 0.91 and r['source_date'] == '2026-11-19'
