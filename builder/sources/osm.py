@@ -69,9 +69,9 @@ REFETCH_H = 20   # Geofabrik updates daily; a younger cached extract is not fetc
 
 
 def mirrors(extract):
-    """Download URLs for a Geofabrik extract path, Geofabrik first."""
-    return [f'https://download.geofabrik.de/{extract}-latest.osm.pbf',
-            f'https://download.openstreetmap.fr/extracts/{extract.replace("-", "_")}-latest.osm.pbf']
+    """Download URLs for a Geofabrik extract path, tried in order. openstreetmap.fr has no UK
+    extracts (checked 5 Dec); the next fallback to add is Overpass for the region's box."""
+    return [f'https://download.geofabrik.de/{extract}-latest.osm.pbf']
 
 
 def age_hours(stamp, now=None):

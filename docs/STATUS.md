@@ -16,7 +16,7 @@
 
 | Source | Rows | Date | Note |
 |---|---|---|---|
-| OSM | 1534 | 4 Dec | Geofabrik refused the runner; cached extract used. Mirror fallback added |
+| OSM | 1534 | 4 Dec | Geofabrik refused the runner; cached extract used. An Overpass fallback is next |
 | AllThePlaces | 574 | run 28 Nov | |
 | Overture | 14720 | 2026-11-18.0 | |
 | Register | 2650 | 5 Dec | |

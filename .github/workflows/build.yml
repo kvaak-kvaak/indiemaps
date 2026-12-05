@@ -63,8 +63,6 @@ jobs:
         run: |
           getent ahosts download.geofabrik.de | awk '{print $1}' | sort -u
           for v in 4 6; do curl -$v -sS -o /dev/null -I -w "IPv$v %{http_code} %{remote_ip}\n" --max-time 20 https://download.geofabrik.de/europe/united-kingdom/england/essex-latest.osm.pbf || echo "IPv$v failed"; done
-          curl -4 -sS -o /dev/null -I -w "openstreetmap.fr %{http_code}\n" --max-time 20 https://download.openstreetmap.fr/extracts/europe/united_kingdom/england/essex-latest.osm.pbf || echo "openstreetmap.fr failed"
-          for d in europe/ europe/united_kingdom/ europe/united_kingdom/england/; do echo "listing $d:"; curl -4 -sS --max-time 20 "https://download.openstreetmap.fr/extracts/$d" | grep -oE 'href="[^"?/]+(/|-latest\.osm\.pbf)"' | sed 's/href=//' | grep -iE 'united|england|essex|kent|london|great|brit' | tr '\n' ' '; echo; done
       - name: Fetch, build and package
         run: |
           python -m builder.run --region "$REGION" --fetch --out out --cache cache \
