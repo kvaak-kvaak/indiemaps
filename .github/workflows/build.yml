@@ -4,7 +4,7 @@ name: build
 on:
   push:
     branches: [builder]
-    paths: ['builder/**', 'regions/**', 'tests/specimens.yaml', 'requirements.txt', '.github/workflows/build.yml']
+    paths: ['builder/**', 'regions/**', 'decisions/**', 'tests/specimens.yaml', 'requirements.txt', '.github/workflows/build.yml']
   workflow_dispatch:
     inputs:
       region:
@@ -58,6 +58,11 @@ jobs:
             make -s -C /tmp/tippecanoe-build -j4 > /dev/null
           fi
           echo /tmp/tippecanoe-build >> "$GITHUB_PATH"
+      - name: Network check (Geofabrik)
+        continue-on-error: true
+        run: |
+          getent ahosts download.geofabrik.de | awk '{print $1}' | sort -u
+          for v in 4 6; do curl -$v -sS -o /dev/null -I -w "IPv$v %{http_code} %{remote_ip}\n" --max-time 20 https://download.geofabrik.de/europe/united-kingdom/england/essex-latest.osm.pbf || echo "IPv$v failed"; done
       - name: Fetch, build and package
         run: |
           python -m builder.run --region "$REGION" --fetch --out out --cache cache \

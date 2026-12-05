@@ -4,6 +4,8 @@ import json
 import math
 import os
 import re
+import shutil
+import subprocess
 import time
 import unicodedata
 import urllib.request
@@ -35,12 +37,18 @@ def http_get(url, headers=None, timeout=120, tries=5):
 
 
 def download(url, path, timeout=600):
-    """Stream url to path once; an existing non-empty file is kept."""
+    """Stream url to path once; an existing non-empty file is kept. curl over IPv4 when available."""
     path = Path(path)
     if path.exists() and path.stat().st_size:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(path.suffix + '.part')
+    if shutil.which('curl'):
+        subprocess.run(['curl', '-fL', '--ipv4', '--retry', '6', '--retry-delay', '20', '--retry-all-errors',
+                        '--connect-timeout', '60', '--speed-limit', '1000', '--speed-time', '120', '-sS',
+                        '-A', UA, '-o', str(part), url], check=True)
+        part.replace(path)
+        return path
     for attempt in range(5):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': UA})

@@ -21,6 +21,54 @@ python3 -m venv .venv && .venv/bin/pip install pytest
 On GitHub, `.github/workflows/test.yml` runs the same on every push and
 pull request, after byte-compiling `builder/`, `research/` and `tests/`.
 
+## Building a region
+
+`.github/workflows/build.yml` runs on every push to `builder` that touches
+`builder/`, `regions/`, `decisions/`, `tests/specimens.yaml` or the
+workflow. Manual and weekly runs start once `builder` is the default
+branch (D9).
+
+One job per region:
+1. Fetch OSM, AllThePlaces, Overture and the FSA register into
+   `out/inputs/`, with `snapshots.json` recording dates, versions and
+   failures. A failed source is recorded and the build goes on without
+   it, except OSM, whose last good extract is kept in the Actions cache
+   for exactly this.
+2. Build places, then the report: answer key, named cases and the
+   position sample.
+3. Package the app files.
+
+The `publish` job runs only when all of that passed, including the named
+cases. It creates the release `build-<region>-<run>` and moves the
+`test-manifest` release's `manifest.json` to point at it.
+
+| What | Where |
+|---|---|
+| Build output (14 days) | the run's artifact `<region>-build`: places, audit, report, inputs |
+| App files | release `build-<region>-<run>` |
+| Test channel for the phones | `https://github.com/kvaak-kvaak/indiemaps/releases/download/test-manifest/manifest.json` |
+
+Rebuilding from saved inputs, with no fetching:
+
+```sh
+gh run download <run id> -R kvaak-kvaak/indiemaps -D /tmp/b
+.venv/bin/python -m builder.run --region southend --out /tmp/b/southend-build
+```
+
+## Phones
+
+- **Sailfish Kartat:** Settings → Place pack catalogue → "New builder
+  test". This needs the redirect fix in `src/freshpacks.cpp`, which is
+  uncommitted as of 5 Dec.
+- **Android Kartat:** Settings → "New builder test data", then restart.
+  Uncommitted as of 5 Dec.
+
+## Hand decisions
+
+`decisions/<region>.yaml` records reviewed links, each with a reason and
+a source. A decision is applied only while both refs exist; otherwise the
+report lists it under `decisions.not_applied`.
+
 ## Paused old workflows
 
 Paused on 5 Dec by disabling them. A disabled workflow can't be started
