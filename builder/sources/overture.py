@@ -60,7 +60,7 @@ def fetch(region, cache, out):
              brand.names."primary" AS brand, brand.wikidata AS brand_wikidata,
              addresses[1].freeform AS address, addresses[1].locality AS city, addresses[1].postcode AS postcode,
              phones[1] AS phone, websites[1] AS website, socials AS socials,
-             list_distinct(list_transform(sources, s -> s.dataset)) AS datasets,
+             list_distinct(list_transform(sources, lambda s: s.dataset)) AS datasets,
              (bbox.ymin + bbox.ymax) / 2 AS lat, (bbox.xmin + bbox.xmax) / 2 AS lon
       FROM read_parquet({json.dumps(files).replace('"', "'")})
       WHERE bbox.xmin >= {w} AND bbox.xmax <= {e} AND bbox.ymin >= {s} AND bbox.ymax <= {n}

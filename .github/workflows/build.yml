@@ -37,8 +37,8 @@ jobs:
       - name: National AllThePlaces file, once per run
         uses: actions/cache@v4
         with:
-          path: cache/atp/*.parquet
-          key: atp-GB-${{ steps.atp.outputs.run }}
+          path: cache/atp/GB-*
+          key: atp-v2-GB-${{ steps.atp.outputs.run }}
       - name: OSM extracts, last good kept for fallback
         uses: actions/cache@v4
         with:

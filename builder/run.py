@@ -89,9 +89,11 @@ def main():
         s['package'] = pstats
         write_json(s, out / 'report.json')
     print(report.markdown(s, key))
-    failed = [c for c in cases if c['status'] == 'fail']
-    if failed:
-        raise SystemExit(f'{len(failed)} named cases failed: {[c["id"] for c in failed]}')
+    # Gate: nothing is published while a source failed or a named case fails.
+    problems = [f'source {n} failed: {snap["error"][:120]}' for n, snap in snaps.items() if 'error' in snap]
+    problems += [f'named case {c["id"]} failed: {c["detail"]}' for c in cases if c['status'] == 'fail']
+    if problems:
+        raise SystemExit('Held back, not published:\n- ' + '\n- '.join(problems))
 
 
 if __name__ == '__main__':
