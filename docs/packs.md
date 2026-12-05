@@ -50,6 +50,32 @@ dedupes by stable ID. **Bundles** (`essex`, `greater-london`, `england`, `uk`,
 …) are manifest groupings only — no reprocessing. At release time the per-pack
 `pois.json` files are flattened to `<slug>.json` assets (slugs are unique).
 
+## Source-drift guard and release change file
+
+Every release job compares rebuilt packs with the published manifest before
+publishing:
+
+- **Hard hold:** a complete pack whose `total` or a core source count
+  (`fsa_only`, `osm_only`, `merged`, `with_hours`, `nhs_added`, `ch_added`,
+  Overture in-bbox contacts) shrinks by **more than 50%** is left at its
+  previous vintage. `release.py --exclude skip.txt` keeps the old asset in the
+  manifest union.
+- **Warn only:** a move of **more than 20%** is written to the release notes as
+  a `CHECK` line; publishing continues.
+- **Bootstrap:** when the previous manifest has no comparable `counts` (first
+  run after this guard landed), every pack is warn-only.
+- **New quarter:** the previous release is the baseline, and its assets are
+  carried into the new tag, so a held pack still resolves to its previous
+  vintage instead of disappearing.
+- `dist/source-watch.txt` records every compared metric as
+  `area metric previous -> current percent note`.
+- `dist/changes.json` records appeared/vanished ids plus renamed, moved
+  (>50 m), hidden/unhidden, search-only, hours, category, and source changes.
+  Per-area rows are capped; counts remain complete.
+- Validate wiring with `gh workflow run build-packs.yml -f spider=true
+  -f watch_dry=true -f areas="eu/gb/england/essex/southend-on-sea"` before
+  relying on holds.
+
 ## Rollout order
 
 1. Essex (12 districts + Southend + Thurrock) + Greater London (33 boroughs)

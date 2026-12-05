@@ -19,6 +19,10 @@ on:
       osm_source:
         description: 'OSM source for base (pbf = Geofabrik, overpass = live API)'
         default: 'pbf'
+      watch_dry:
+        description: 'Report source drift and changes without holding any pack'
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -157,18 +161,40 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+      - name: Resolve tag and fetch previous release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="pois-$(date +%Y)-Q$(( ( $(date +%-m) - 1 ) / 3 + 1 ))"
+          echo "TAG=$TAG" >> $GITHUB_ENV
+          BASE_TAG="$TAG"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            BASE_TAG="$(gh release list --limit 20 --json tagName --jq '[.[] | select(.tagName | startswith("pois-"))][0].tagName' 2>/dev/null || true)"
+          fi
+          echo "BASE_TAG=$BASE_TAG" >> $GITHUB_ENV
+          mkdir -p prev
+          if [ -n "$BASE_TAG" ]; then
+            gh release download "$BASE_TAG" --pattern 'eu-*.json' --dir prev --clobber || true
+            gh release download "$BASE_TAG" --pattern 'manifest.json' --dir prev --clobber || true
+          fi
+          echo "baseline: ${BASE_TAG:-none}; previous assets: $(find prev -maxdepth 1 -name '*.json' | wc -l)"
+      - name: Source-drift guard and change file
+        env:
+          WATCH_DRY: ${{ inputs.watch_dry && '1' || '' }}
+        run: |
+          PREV_MAN=""; [ -s prev/manifest.json ] && PREV_MAN="--previous-manifest prev/manifest.json"
+          PREV_PACKS=""; [ -d prev ] && PREV_PACKS="--previous-packs prev"
+          python3 scripts/pack/watch.py --current packs --out dist --tag "$TAG" --exclude skip.txt $PREV_MAN $PREV_PACKS
       - name: Assemble release assets
         env:
           AREAS_INPUT: ${{ inputs.areas }}
         run: |
-          TAG="pois-$(date +%Y)-Q$(( ( $(date +%-m) - 1 ) / 3 + 1 ))"
-          echo "TAG=$TAG" >> $GITHUB_ENV
           # Union with the published manifest so single-area dispatches
           # refresh their own packs without orphaning the others (missing
           # base = first release of the quarter; release.py handles that).
-          curl -sL -o /tmp/base-manifest.json "https://github.com/${{ github.repository }}/releases/download/$TAG/manifest.json" || true
-          BASE=""; [ -s /tmp/base-manifest.json ] && BASE="--base-manifest /tmp/base-manifest.json"
-          python3 scripts/pack/release.py --tag "$TAG" --out dist/ $BASE
+          BASE=""; [ -s prev/manifest.json ] && BASE="--base-manifest prev/manifest.json"
+          CARRY=""; [ -n "$BASE_TAG" ] && [ "$BASE_TAG" != "$TAG" ] && CARRY="--base-assets prev"
+          python3 scripts/pack/release.py --tag "$TAG" --out dist/ $BASE $CARRY --exclude skip.txt
           # Failed-area transparency: dispatched areas missing from the fresh
           # manifest keep their previous vintage; name them in the notes.
           python3 - <<'EOF' > /tmp/failed-areas.txt
@@ -177,7 +203,7 @@ jobs:
           areas = json.load(open('scripts/pack/areas.json'))
           filt = os.environ.get('AREAS_INPUT', '').split()
           dispatched = filt or list(areas)
-          fresh = {p['id'] for p in json.load(open('dist/manifest.json'))['packs']}
+          fresh = {p['id'] for p in json.load(open('packs/manifest.json'))['packs']}
           missing = [a for a in dispatched if a not in fresh]
           if missing:
               print(' '.join(missing))
@@ -191,6 +217,22 @@ jobs:
           NOTES="Quarterly POI packs. See manifest.json for provenance per pack (per-pack built_at = last verified)."
           if [ -s /tmp/failed-areas.txt ]; then
             NOTES="$NOTES Not yet refreshed this cycle (previous vintage stands): $(cat /tmp/failed-areas.txt)"
+          fi
+          if [ -s dist/changes.json ] && python3 -c 'import json,sys; sys.exit(0 if json.load(open("dist/changes.json")).get("bootstrap") else 1)'; then
+            NOTES="$NOTES"$'\n\n'"Source-drift baseline had no comparable counts: guard is warn-only this run."
+          fi
+          if [ -s skip.txt ]; then
+            NOTES="$NOTES"$'\n\n'"Held at previous vintage (source drift): $(tr '\n' ' ' < skip.txt)"
+          fi
+          CHECKS="$(grep CHECK dist/source-watch.txt || true)"
+          if [ -n "$CHECKS" ]; then
+            NOTES="$NOTES"$'\n\n'"Source checks:"$'\n'"$(printf '%s\n' "$CHECKS" | head -40)"
+          fi
+          if [ -s dist/changes.json ]; then
+            SUMMARY="$(python3 -c 'import json; d=json.load(open("dist/changes.json")); t=d.get("totals", {}); print(", ".join(f"{k}={v}" for k, v in sorted(t.items()) if k != "areas"))')"
+            if [ -n "$SUMMARY" ]; then
+              NOTES="$NOTES"$'\n\n'"Changes since last build: $SUMMARY"
+            fi
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber

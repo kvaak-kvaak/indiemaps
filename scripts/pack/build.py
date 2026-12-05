@@ -21,9 +21,11 @@ Stages per pack (each cached; logs to packs/<id>/build.log):
 Areas: areas.json (id -> name, bbox [w,s,e,n], fsa FHRS id or null).
 Release layout (see docs/packs.md): packs/<id>/pois.json + manifest.json.
 """
-import argparse, json, re, shutil, subprocess, sys, time
+import argparse, hashlib, json, re, shutil, subprocess, sys, time
 from datetime import datetime, timezone
 from pathlib import Path
+
+from visibility import has_hours, is_hidden
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / 'packs'
@@ -717,6 +719,14 @@ def flag_stale_occupants(pois_data, packdir):
     return n
 
 
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def manifest():
     packs = []
     for area_id, a in AREAS.items():
@@ -727,14 +737,20 @@ def manifest():
         m = json.load(open(meta_f))
         counts = m.get('counts', {})
         stages_ok = m.get('stages_ok', [])
+        pois_data = json.load(open(pois_f))
         packs.append({
             'id': area_id, 'name': a['name'], 'bbox': a['bbox'],
             'file': f'{area_id.split("/")[-1]}.json',
             'bytes': pois_f.stat().st_size,
+            'sha256': sha256_file(pois_f),
             'total': counts.get('total'), 'built_at': m.get('built_at'),
             'complete': all(s in stages_ok for s in ('base', 'overture', 'nhs', 'atp')),
             'verified': (m.get('weights') or {}).get('verified', False),
             'stages_ok': stages_ok,
+            'counts': counts,
+            'hidden': sum(1 for p in pois_data if is_hidden(p)),
+            'search_only': sum(1 for p in pois_data if p.get('search_only')),
+            'with_hours': sum(1 for p in pois_data if has_hours(p)),
             'sources': {k: v for k, v in m.items()
                         if k in ('fsa_extract_date', 'overture', 'nhs', 'atp', 'site', 'servicemap', 'ta', 'ch')},
         })

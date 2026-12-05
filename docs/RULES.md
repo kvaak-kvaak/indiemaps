@@ -69,6 +69,13 @@ creation and dropped at recount, loudly.
   never a quality verdict. Weights settle field disagreements only
   (which hours to show), per `data/source-weights.yaml`.
 
+## Source drift
+
+- A source that shrinks by more than half, or moves by more than a
+  fifth, never ships silently: the pack is held at its previous vintage
+  or flagged in the release notes. The first run without comparable
+  prior counts warns only.
+
 ## Freshness and staleness
 
 - Map touches older than six months are retention, not proof of
