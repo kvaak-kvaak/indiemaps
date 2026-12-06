@@ -116,3 +116,20 @@ Dates: `ROADMAP.md`.
 - Code licence: still open. MIT or Apache-2.0 both remain possible.
 - Data licences are separate and set by the sources: ODbL from OSM, CC0
   from ATP, CDLA/ODbL from Overture by dataset, OGL from the register.
+
+**D11 (6 Dec 2026). Free services only: "free or nothing".**
+- No paid API checks whether a place still trades. Claude's web search
+  (about $35 for Southend) and Tavily's paid tiers were offered and
+  turned down.
+- Status comes from free data we already fetch, on Actions:
+  - the crawl reads each venue's own site for its address, closure
+    notices and parked domains;
+  - AllThePlaces' branch lists flag chain listings the chain itself
+    doesn't list;
+  - OSM surveys and the food hygiene register.
+- A place no free check confirms stays search-only. It isn't pinned.
+- Free tiers that need no card remain possible later, within their
+  limits: Tavily's 1,000 searches a month, and GitHub Models through the
+  workflow's own token.
+- The 40-place hand sample of website-opened places is withdrawn. Checks
+  must not need a person to visit every place.

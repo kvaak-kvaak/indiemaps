@@ -1,15 +1,10 @@
 # Evidence checks
 
-`website-open-sample-2026-12-06.csv`: 40 places, drawn with seed 20261206 from
-build 14. Each is on the map ("open") only because Overture lists it and its
-own website was live on 6 Dec and named it. That's 961 places in Southend.
+**Withdrawn (6 Dec).** No hand verdicts needed. `website-open-sample-2026-12-06.csv`
+(40 places, seed 20261206, build 14) was meant to set the weight of a live
+website. It isn't needed any more: on a quick look about 8 of the 40 were
+national sites (wilko, Ford, British Red Cross) or another business's website.
+So since crawl v2 a site counts only when a page shows the place's own
+postcode or street (DECISIONS D11).
 
-The website's weight (0.45 in `builder/evidence.py`) is provisional. Fill
-`verdict` with one of:
-- `open`
-- `closed`
-- `not a venue` (an office, a home business, a trade)
-- `unsure`
-
-The share of open verdicts decides the weight. If it comes out low, these
-places go back to search-only.
+The file stays as a record of why the rule changed.

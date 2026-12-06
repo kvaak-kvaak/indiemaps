@@ -306,11 +306,12 @@ def brand_unlisted(namer, places, hosts):
     """{place id: evidence} for places that link a chain's website but aren't on the chain's own branch list.
 
     The brand lists its branches (AllThePlaces); a branch it doesn't list here is closed,
-    or a second listing of a branch that is. Either way it shouldn't stand as its own pin."""
+    or a second listing of a branch that is. Either way it shouldn't stand as its own pin.
+    Places OSM maps are left alone: some chains' lists are partial (New Look: 19 shops)."""
     from builder.sources.atp import host_candidates
     out = {}
     for p in places.values():
-        if any(m['source'] == 'atp' for m in p.members):
+        if any(m['source'] in ('atp', 'osm') for m in p.members):
             continue
         f = p.fields()
         hit = next((dict(hosts[h], host=h) for h in host_candidates((f.get('website') or {}).get('value')) if h in hosts), None)

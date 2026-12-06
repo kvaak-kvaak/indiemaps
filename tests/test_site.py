@@ -134,12 +134,18 @@ def test_brand_hosts_are_one_chain_sites_not_booking_platforms():
 
 def test_a_chain_listing_the_brand_does_not_list_here_is_search_only():
     r = rows()
-    r['osm'].append(osm('osm:n99', "Frankie & Benny's", 51.57, 0.66, amenity='restaurant'))
-    r['osm'][-1]['website'] = 'https://www.frankieandbennys.com/restaurants/'
-    hosts = {'frankieandbennys.com': dict(brand="Frankie & Benny's", national=120, here=0)}
+    from tests.test_assemble import ovt
+    r['overture'].append(ovt('ovt:fb', "Frankie & Benny's", 51.57, 0.66, 0.95, 'italian_restaurant'))
+    r['overture'][-1]['website'] = 'https://www.frankieandbennys.com/restaurants/'
+    r['osm'].append(osm('osm:n99', 'New Look', 51.575, 0.67, shop='clothes'))
+    r['osm'][-1]['website'] = 'https://www.newlook.com/uk'
+    r['site'] = [site_row('https://www.frankieandbennys.com/restaurants/', 'ovt:fb')]
+    hosts = {'frankieandbennys.com': dict(brand="Frankie & Benny's", national=120, here=0),
+             'newlook.com': dict(brand='New Look', national=19, here=0)}
     places, _, stats, _ = assemble.build(REGION, r, AS_OF, 0.77, brand_hosts=hosts)
-    p = next(p for p in places if p['id'] == 'osm:n99')
-    assert p['status'] == 'unknown' and any(e['kind'] == 'brand_unlisted' for e in p['evidence'])
-    assert stats['brand_unlisted'] == dict(hosts=1, places=1)
+    by_id = {p['id']: p for p in places}
+    assert by_id['ovt:fb']['status'] == 'unknown' and any(e['kind'] == 'brand_unlisted' for e in by_id['ovt:fb']['evidence'])
+    assert by_id['osm:n99']['status'] == 'open'  # mapped in OSM: a partial brand list doesn't override it
+    assert stats['brand_unlisted'] == dict(hosts=2, places=1)
     places, *_ = assemble.build(REGION, r, AS_OF, 0.77)
-    assert next(p for p in places if p['id'] == 'osm:n99')['status'] == 'open'
+    assert next(p for p in places if p['id'] == 'ovt:fb')['status'] == 'open'
