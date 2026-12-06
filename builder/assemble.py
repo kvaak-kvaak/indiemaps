@@ -201,7 +201,7 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     linked_fsa = set()
     member_place = {m['ref']: p for p in places.values() for m in p.members}
     fsa_refs = {r['ref']: r for r in fsa_all}
-    for d in decisions:
+    for d in (d for d in decisions if 'link' in d):
         a, b = d['link']
         place, r = member_place.get(a), fsa_refs.get(b)
         if place and r and b not in linked_fsa:
@@ -277,13 +277,17 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     if rows.get('site'):
         stats['site'] = dict(rows=len(rows['site']), **attached)
 
+    confirmed, hidden, stale = user_decisions(places, decisions)
+    stale_decisions += stale
     unlisted = brand_unlisted(namer, places, brand_hosts or {})
     if brand_hosts is not None:
         stats['brand_unlisted'] = dict(hosts=len(brand_hosts), places=len(unlisted))
     out = []
     for p in places.values():
         pos = p.position()
-        ev = evidence.assess(p.members, as_of, extra=[unlisted[p.id]] if p.id in unlisted else ())
+        ev = evidence.assess(p.members, as_of, extra=([unlisted[p.id]] if p.id in unlisted else []) + confirmed.get(p.id, []))
+        if p.id in hidden:
+            ev = dict(ev, status='hidden', hidden_by=hidden[p.id])
         out.append(dict(
             id=p.id, name=p.fields().get('name', {}).get('value'), position=pos,
             in_region=inside(region['bbox'], pos['lat'], pos['lon']),
@@ -298,8 +302,30 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     for r in closed_osm:
         audit.append(dict(ref=r['ref'], name=r['name'], reason='osm_lifecycle', lifecycle=r['extra']['lifecycle'],
                           lat=r['lat'], lon=r['lon']))
-    stats['decisions'] = dict(given=len(decisions), applied=by_decision, not_applied=stale_decisions)
+    stats['decisions'] = dict(given=len(decisions), applied=by_decision, confirmed=len(confirmed), hidden=len(hidden),
+                              not_applied=len(stale_decisions), not_applied_list=stale_decisions[:50])
     return out, audit, dict(stats), namer
+
+
+def user_decisions(places, decisions):
+    """The user's 'exists' and 'hide' decisions, by place. A decision whose ref no longer exists is listed, not forced."""
+    member_place = {m['ref']: p for p in places.values() for m in p.members}
+    confirmed, hidden, stale = collections.defaultdict(list), {}, []
+    for d in decisions:
+        ref = d.get('exists') or d.get('hide')
+        if not ref:
+            continue
+        p = member_place.get(ref)
+        if p is None:
+            stale.append(dict(d, why_not_applied='ref missing'))
+        elif 'exists' in d:
+            confirmed[p.id].append(dict(source='user', ref=ref, kind='confirmed', date=str(d.get('date') or ''),
+                                        weight=0.9, note=d.get('source')))
+        elif any(m['source'] == 'atp' for m in p.members):
+            stale.append(dict(d, why_not_applied='now merged with the brand\'s own branch'))
+        else:
+            hidden[p.id] = d.get('source')
+    return dict(confirmed), hidden, stale
 
 
 def brand_unlisted(namer, places, hosts):

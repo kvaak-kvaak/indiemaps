@@ -103,9 +103,27 @@ is the default branch (D9).
 
 ## Hand decisions
 
-`decisions/<region>.yaml` records reviewed links, each with a reason and
-a source. A decision is applied only while both refs exist; otherwise the
-report lists it under `decisions.not_applied`.
+`decisions/<region>.yaml` records hand decisions, each with a reason and
+a source. A decision is applied only while its refs exist; otherwise the
+report counts it under `decisions.not_applied`. Three kinds:
+
+- `link: [place ref, register ref]`: the same business.
+- `exists: ref`: the user confirmed the venue is there. It counts as strong
+  evidence (`confirmed`, like a survey). Newer closed evidence still wins.
+- `hide: ref`: the pin is left out, for example a chain duplicate far from
+  the branch the brand lists. It is not a closure.
+
+`decisions/<region>-fresh.yaml` holds the user's Fresh review approvals
+(Sept-Oct 2026): 452 exists, 256 links and 31 hides for Southend. It is
+generated, so don't edit it:
+
+```sh
+.venv/bin/python tools/import_fresh_decisions.py \
+  ~/Documents/indiemaps-fresh-southend/indiemaps-v2.1-startup-fix/review > decisions/southend-fresh.yaml
+```
+
+Fresh's 104 presence labels are left out of it. They stay the yardstick
+for the rules.
 
 ## Paused old workflows
 

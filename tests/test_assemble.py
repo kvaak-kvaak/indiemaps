@@ -98,7 +98,7 @@ def test_hand_decisions_apply_only_while_both_refs_exist():
     places, audit, stats, _ = assemble.build(REGION, rows(), AS_OF, 0.77, decisions)
     by_id = {p['id']: p for p in places}
     assert 'fsa:2' in by_id['osm:n3']['refs'] and 'fsa:2' not in {a['ref'] for a in audit}
-    assert stats['decisions']['applied'] == 1 and len(stats['decisions']['not_applied']) == 1
+    assert stats['decisions']['applied'] == 1 and stats['decisions']['not_applied'] == 1
 
 
 def ovt(ref, name, lat, lon, conf, category):
@@ -140,3 +140,20 @@ def test_delisted_registration_keeps_an_osm_place_from_open():
     places, *_ = assemble.build(REGION, r, AS_OF, 0.77)
     p = next(p for p in places if p['id'] == 'osm:n77')
     assert p['status'] == 'unknown' and any(e['kind'] == 'register_delisted' for e in p['evidence'])
+
+
+def test_user_confirmed_places_show_and_hidden_pins_go():
+    r = rows()
+    r['overture'].append(ovt('ovt:k', 'Khan Super Market', 51.571, 0.661, 0.9, 'convenience_store'))
+    r['osm'].append(osm('osm:n77', 'Nagawa', 51.57, 0.66, amenity='restaurant', fhrs_id='1426811'))
+    r['osm'].append(osm('osm:n78', 'Costa', 51.58, 0.70, amenity='cafe'))
+    decisions = [dict(exists='ovt:k', date='2026-09-27', source='Fresh review/spatial-fhrs'),
+                 dict(exists='osm:n77', date='2026-09-27', source='Fresh review/recovery'),
+                 dict(hide='osm:n78', source='Fresh review/atp-chains'),
+                 dict(exists='osm:n404', source='Fresh review/recovery')]
+    places, _, stats, _ = assemble.build(REGION, r, AS_OF, 0.77, decisions)
+    by_id = {p['id']: p for p in places}
+    assert by_id['ovt:k']['status'] == 'open' and by_id['ovt:k']['decided_by']['source'] == 'user'
+    assert by_id['osm:n77']['status'] == 'open'  # the user's confirmation outweighs a delisted registration
+    assert by_id['osm:n78']['status'] == 'hidden'
+    assert stats['decisions']['confirmed'] == 2 and stats['decisions']['hidden'] == 1 and stats['decisions']['not_applied'] == 1

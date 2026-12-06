@@ -69,7 +69,7 @@ def assess(members, as_of, extra=()):
     delisted = [m['extra']['fhrs_delisted'] for m in members if m['extra'].get('fhrs_delisted')]
     if delisted:
         ev.append(dict(source='fsa', ref=f'fsa:{delisted[0]}', kind='register_delisted', date=None, weight=0.0))
-    strong = any(e['kind'] in ('surveyed', 'listed_by_brand') and e['weight'] >= 0.85 for e in ev)
+    strong = any(e['kind'] in ('surveyed', 'listed_by_brand', 'confirmed') and e['weight'] >= 0.85 for e in ev)
     if closed and all((e['date'] or '') >= newest_open for e in closed):
         status = 'closed'
     elif any(e['kind'] in CAPS for e in ev) and not strong:

@@ -54,8 +54,9 @@ def main():
     snaps = fetch(region, a.cache, inputs) if a.fetch else json.loads((inputs / 'snapshots.json').read_text())
     rows = {n: read_rows(inputs / f'{n}.parquet') for n in SOURCES if (inputs / f'{n}.parquet').exists() and 'error' not in snaps.get(n, {})}
     as_of = datetime.date.fromisoformat(a.as_of)
-    dfile = ROOT / 'decisions' / f'{a.region}.yaml'
-    decisions = yaml.safe_load(dfile.read_text()) if dfile.exists() else []
+    # decisions/<region>.yaml by hand, plus generated files such as <region>-fresh.yaml (the user's Fresh reviews)
+    dfiles = sorted((ROOT / 'decisions').glob(f'{a.region}.yaml')) + sorted((ROOT / 'decisions').glob(f'{a.region}-*.yaml'))
+    decisions = [d for f in dfiles for d in (yaml.safe_load(f.read_text()) or [])]
     hosts_file = inputs / 'atp-hosts.json'
     hosts = json.loads(hosts_file.read_text()) if hosts_file.exists() and 'error' not in snaps.get('atp', {}) else None
     places, audit, stats, namer = assemble.build(region, rows, as_of, region.get('overture_min_confidence', 0.77), decisions,
