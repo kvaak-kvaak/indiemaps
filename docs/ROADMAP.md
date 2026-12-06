@@ -146,9 +146,15 @@ lost compared with today. Then:
 
 - Done: the four adapters, matcher v3 with fixes, the evidence model, hand
   decisions, packaging, the publish gate, D10 (own builder).
-- Open: review gap-fill and badges (`ta-v2` needs a private home), the
-  crawler's first pass, the evidence weights against Fresh's 104 labels,
-  your position reading (364 pairs in the build's `positions-review.csv`).
+- Open: review gap-fill and badges (`ta-v2` needs a private home), your
+  position reading (364 pairs in the build's `positions-review.csv`) and
+  the 40-place website sample.
+
+**6 Dec** (build 14):
+- Answer key: 271 of 285, 2 wrong. Presence labels: 93 of 104 open.
+- The crawler's first pass ran on Actions (2,598 sites, 22% with hours).
+  The `site` source and the OSM fallback order are in.
+- 4,616 places: 2,820 open, 933 with hours.
 
 ### 2. Greater London and Essex (by 20 Dec)
 
