@@ -161,3 +161,17 @@ def test_osm_fetch_uses_overpass_when_forced(tmp_path, monkeypatch):
     snap = osm.fetch(region, tmp_path / 'cache', tmp_path / 'out')
     assert snap['note'] == 'Geofabrik unavailable; Overpass used' and snap['date'] == '2026-12-06'
     assert snap['extracts'][0]['extract'] == 'overpass' and 'x/y' in snap['extracts'][0]['replaces']
+
+
+def test_overture_categories_recognise_venues_not_trades():
+    from builder.categories import from_overture, is_venue
+    venue = ['british_restaurant', 'african_restaurant', 'seafood_restaurant', 'bar_and_grill_restaurant', 'brewery',
+             'food_truck_stand', 'custom_cakes_shop', 'health_food_store', 'christian_place_of_worship',
+             'womens_clothing_store', 'gift_shop', 'spa', 'doctors_office', 'music_venue', 'auto_dealer', 'cocktail_bar']
+    trade = ['building_supply_store', 'professional_service', 'contractor', 'caterer', 'it_service_and_computer_repair',
+             'beauty_product_supplier', 'food_delivery_service', 'advertising_agency', 'parking', 'package_locker',
+             'shopping', None]
+    assert [c for c in venue if not is_venue(from_overture(c))] == []
+    assert [c for c in trade if is_venue(from_overture(c))] == []
+    assert from_overture('african_restaurant')['cuisine'] == 'african'
+    assert 'cuisine' not in from_overture('bar_and_grill_restaurant')

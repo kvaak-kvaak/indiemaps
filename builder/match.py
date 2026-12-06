@@ -42,7 +42,7 @@ FORMAT = {'express', 'extra', 'metro', 'local', 'superstore', 'food', 'foodhall'
 FORMAT |= {f[:-1] for f in FORMAT if len(f) >= 5 and f.endswith('s')}
 SPLIT = re.compile(r'\s[-–|/+]\s|\s*/\s*|\s\+\s')
 TRADING = re.compile(r'\b(?:t/a|ta|trading as)\b[:\s]+(.+)$', re.I)
-ORDER = {'brand-at-address': 0, 'equal': 0, 'contained': 1, 'same-address': 2, 'equal-unique-far': 3}
+ORDER = {'brand-at-address': 0, 'brand-on-spot': 0, 'equal': 0, 'contained': 1, 'same-address': 2, 'equal-unique-far': 3}
 
 
 def core(name):
@@ -197,9 +197,11 @@ def decide(namer, x, y, d):
     pc_same = pc_both and x['pc'] == y['pc']
     sector_same = pc_both and x['pc'][:-2] == y['pc'][:-2]
     addr_same = bool(x.get('addr') and y.get('addr') and x['addr'] == y['addr'])
-    # Same brand at the same street address: 'Premier' and 'SOS Convenience Store'.
-    if addr_same and d <= 150 and y.get('brand') and namer.compare(x.get('brand') or x['name'], y['brand'])[0] in ('equal', 'contained'):
-        return 'brand-at-address'
+    # Same brand at the same street address ('Premier' at SOS Convenience Store) or on the same
+    # spot ('Harvester' 9 m from The Shorehouse, brand Harvester).
+    if y.get('brand') and ((addr_same and d <= 150) or d <= SAME_SPOT_M) \
+            and namer.compare(x.get('brand') or x['name'], y['brand'])[0] in ('equal', 'contained'):
+        return 'brand-at-address' if addr_same else 'brand-on-spot'
     # Postcodes. A different sector rules a link out unless the names are equal and close, or the
     # two sit on the same spot (aggregators give office addresses). A different unit in the same
     # sector is common between sources and only rules out the long-distance agreement paths.

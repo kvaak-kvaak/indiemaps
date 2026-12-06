@@ -85,7 +85,8 @@ def age_hours(stamp, now=None):
     return (now - t).total_seconds() / 3600
 
 
-OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
+            'https://overpass.kumi.systems/api/interpreter']
 
 
 def overpass_query(box):
@@ -93,7 +94,8 @@ def overpass_query(box):
     s, w, n, e = box
     keys = ''.join(f'nwr["{k}"];' for k in C.POI_KEYS)
     life = '|'.join(re.escape(p) for p in C.LIFECYCLE)
-    return (f'[out:xml][timeout:900][maxsize:2000000000][bbox:{s:.6f},{w:.6f},{n:.6f},{e:.6f}];'
+    # Modest declared limits: servers queue or refuse queries that ask for more.
+    return (f'[out:xml][timeout:300][maxsize:536870912][bbox:{s:.6f},{w:.6f},{n:.6f},{e:.6f}];'
             f'({keys}nwr["railway"~"^(station|halt)$"];nwr[~"^({life}):"~"."];);'
             '(._;>;);out meta;')
 
@@ -106,7 +108,8 @@ def overpass_stamp(head):
         raise RuntimeError('Overpass: ' + remark.group(1).strip()[:300])
     m = re.search(r'osm_base="([^"]+)"', text)
     if not m:
-        raise RuntimeError('Overpass: no osm_base timestamp in the response')
+        snippet = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', text))[:160]
+        raise RuntimeError(f'Overpass: no osm_base timestamp in the response ({snippet!r})')
     return m.group(1)
 
 

@@ -11,7 +11,7 @@ from builder.categories import vetoed
 from builder.common import addr_key, fold, grow, hav, inside, postcode
 from builder import categories as C
 from builder.common import Grid
-from builder.match import Namer, cand, decide, match
+from builder.match import INFO_MIN, Namer, cand, decide, match
 
 PIN_ORDER = {'survey': 0, 'building': 1, 'line': 2, 'brand': 3, 'aggregator': 4}
 FIELD_ORDER = {'osm': 0, 'atp': 1, 'overture': 2}
@@ -19,6 +19,7 @@ FIELDS = ('name', 'brand', 'brand_wikidata', 'phone', 'website', 'opening_hours'
           'postcode', 'city', 'address')
 OSM_DUPLICATE_M = 50
 CORROBORATE_M = 100
+SECOND_LISTING_M = 1000
 
 
 class Place:
@@ -37,6 +38,10 @@ class Place:
     def position(self):
         m = min(self.pinned(), key=lambda m: (PIN_ORDER.get(m['precision'], 9), FIELD_ORDER.get(m['source'], 9)))
         return dict(lat=m['lat'], lon=m['lon'], source=m['source'], ref=m['ref'], precision=m['precision'])
+
+    def position_ll(self):
+        pos = self.position()
+        return pos['lat'], pos['lon']
 
     def anchor_cand(self):
         """The place as a match target: its pin, its best name, its address."""
@@ -92,6 +97,7 @@ def osm_duplicates(namer, rows):
 
 def build(region, rows, as_of, min_confidence, decisions=()):
     """rows: {source: [row]}. Returns (places, audit, stats, namer)."""
+    C.retag(rows)
     stale_decisions = []
     allrows = [r for rs in rows.values() for r in rs if r.get('name')]
     namer = Namer(allrows, region.get('locality_words', ()))
@@ -147,6 +153,25 @@ def build(region, rows, as_of, min_confidence, decisions=()):
                     held += 1
                     continue
             fresh.append(r)
+        # A second listing of a venue this source already listed: the same unique, non-brand
+        # name as a nearby place holding a row of this source ('Akropolis Westcliff', 437 m).
+        keyed = collections.defaultdict(list)
+        for p in places.values():
+            for k in {namer.key(m['name']) for m in p.members if m.get('name')}:
+                keyed[k].append(p)
+        kept = []
+        for r in fresh:
+            k = namer.key(r['name'])
+            twins = [] if len(k) < 5 or namer.is_brand(r['name']) or \
+                sum(namer.idf(t) for t in namer.toks(r['name'])) < INFO_MIN else \
+                [p for p in keyed.get(k, ()) if hav(r['lat'], r['lon'], *p.position_ll()) <= SECOND_LISTING_M]
+            if len(twins) == 1 and any(m['source'] == source for m in twins[0].members):
+                p = twins[0]
+                p.add(r, 'duplicate-second-listing', hav(r['lat'], r['lon'], *p.position_ll()))
+                dups += 1
+                continue
+            kept.append(r)
+        fresh = kept
         # New places from one source, de-duplicated among themselves, most trusted row first.
         made = Grid([])
         for r in sorted(fresh, key=lambda r: -(r['extra'].get('confidence') or 1)):

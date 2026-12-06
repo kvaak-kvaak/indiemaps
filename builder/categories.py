@@ -99,8 +99,82 @@ OVERTURE = {
 }
 
 
+# Overture has hundreds of leaf categories. Past the exact table above, these rules
+# recognise venues by name; categories naming a trade or a back-office service never
+# make a venue on their own (they are mostly home and office addresses).
+OVERTURE_NOT_VENUE = ('service', 'supplier', 'manufacturer', 'contractor', 'agency', 'company', 'consult',
+                      'b2b', 'designer', 'planning', 'broker', 'wholesale', 'building_supply', 'caterer',
+                      'delivery', 'installation', 'repair_and_maintenance', 'organization', 'office_')
+OVERTURE_EXTRA = {
+    'food_truck': {'amenity': 'fast_food'}, 'food_truck_stand': {'amenity': 'fast_food'},
+    'food_stand': {'amenity': 'fast_food'}, 'tea_room': {'amenity': 'cafe'}, 'brewpub': {'amenity': 'pub'},
+    'gastropub': {'amenity': 'pub'}, 'brewery': {'craft': 'brewery'}, 'winery': {'craft': 'winery'},
+    'distillery': {'craft': 'distillery'}, 'dessert_shop': {'shop': 'confectionery'},
+    'custom_cakes_shop': {'shop': 'pastry'}, 'cupcake_shop': {'shop': 'pastry'}, 'donut_shop': {'shop': 'pastry'},
+    'candy_store': {'shop': 'confectionery'}, 'chocolatier': {'shop': 'chocolate'},
+    'spa': {'shop': 'beauty'}, 'tanning_salon': {'shop': 'beauty', 'beauty': 'tanning'},
+    'pet_groomer': {'shop': 'pet_grooming'}, 'doctors_office': {'amenity': 'doctors'},
+    'dental_clinic': {'amenity': 'dentist'}, 'outpatient_care_facility': {'amenity': 'clinic'},
+    'physical_therapy': {'healthcare': 'physiotherapist'}, 'chiropractic': {'healthcare': 'alternative'},
+    'osteopathic_medicine': {'healthcare': 'alternative'}, 'music_venue': {'amenity': 'music_venue'},
+    'performing_arts_venue': {'amenity': 'theatre'}, 'community_center': {'amenity': 'community_centre'},
+    'yoga_studio': {'leisure': 'fitness_centre'}, 'dance_studio': {'leisure': 'dance'},
+    'martial_arts_club': {'leisure': 'sports_centre'}, 'betting_center': {'shop': 'bookmaker'},
+    'auto_dealer': {'shop': 'car'}, 'used_auto_dealer': {'shop': 'car'}, 'tire_dealer_and_repair': {'shop': 'tyres'},
+    'funeral_service': {'shop': 'funeral_directors'}, 'travel_agent': {'shop': 'travel_agency'},
+    'laundry_service': {'shop': 'laundry'}, 'motel': {'tourism': 'motel'}, 'resort': {'tourism': 'hotel'},
+    'holiday_park': {'tourism': 'caravan_site'}, 'campground': {'tourism': 'camp_site'},
+    'historic_site': {'tourism': 'attraction'}, 'nursery_and_gardening_store': {'shop': 'garden_centre'},
+    'bookstore': {'shop': 'books'}, 'eyewear_store': {'shop': 'optician'},
+}
+WORSHIP = ('place_of_worship', 'church', 'mosque', 'synagogue', 'temple', 'gurdwara')
+
+
+def overture_tags(category):
+    """OSM tags for an Overture category: exact table, named extras, then patterns; {} if not a venue."""
+    c = category or ''
+    if c in OVERTURE:
+        return dict(OVERTURE[c])
+    if c in OVERTURE_EXTRA:
+        return dict(OVERTURE_EXTRA[c])
+    if not c or any(w in c for w in OVERTURE_NOT_VENUE):
+        return {}
+    if c.endswith('_restaurant'):
+        cuisine = c[:-len('_restaurant')]
+        return {'amenity': 'restaurant', **({'cuisine': cuisine} if '_' not in cuisine else {})}
+    if c.endswith('_cafe') or c.startswith('cafe_') or c.startswith('coffee_'):
+        return {'amenity': 'cafe'}
+    if c.endswith('_pub'):
+        return {'amenity': 'pub'}
+    if c.endswith('_bar') or c.startswith('bar_'):
+        return {'amenity': 'cafe'} if c == 'juice_bar' else {'amenity': 'bar'}
+    if c.endswith('_bakery'):
+        return {'shop': 'bakery'}
+    if any(c == w or c.startswith(w + '_') or c.endswith('_' + w) for w in WORSHIP):
+        return {'amenity': 'place_of_worship'}
+    if c.endswith('_hotel') or c.startswith('hotel_'):
+        return {'tourism': 'hotel'}
+    if c.endswith('_salon'):
+        return {'shop': 'beauty'}
+    for end in ('_store', '_shop', '_boutique'):
+        if c.endswith(end):
+            # The kind, as OSM writes it: health_food_store -> shop=health_food.
+            return {'shop': 'clothes'} if 'clothing' in c else {'shop': c[:-len(end)]}
+    return {}
+
+
+def retag(rows):
+    """Re-derive tags from each source's own category, so rule changes need no refetch."""
+    for r in rows.get('overture', []):
+        r['tags'] = {k: v for k, v in r['tags'].items() if k in ('name', 'brand')}
+        r['tags'].update(from_overture(r['extra'].get('category')))
+    for r in rows.get('fsa', []):
+        r['tags'] = dict(FSA_TYPES.get(r['extra'].get('business_type'), {}))
+    return rows
+
+
 def from_overture(category):
-    tags = dict(OVERTURE.get(category or '', {}))
+    tags = overture_tags(category)
     if category:
         tags['overture:category'] = category
     return tags
