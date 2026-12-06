@@ -2,13 +2,15 @@
 import datetime
 import hashlib
 import json
+import os
+import re
 import subprocess
 from pathlib import Path
 
 from shapely.geometry import shape
 
 from builder import categories as C
-from builder.common import actions_only, download, grow, inside, row, write_rows
+from builder.common import UA, actions_only, download, grow, inside, row, write_rows
 
 LICENCE = 'ODbL-1.0'
 FILTERS = ['nwr/' + ','.join(C.POI_KEYS), 'nwr/railway=station,halt'] + [f'nwr/{p}:*' for p in C.LIFECYCLE]
@@ -83,39 +85,115 @@ def age_hours(stamp, now=None):
     return (now - t).total_seconds() / 3600
 
 
+OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+
+
+def overpass_query(box):
+    """The same features as FILTERS, for one box, with every node the ways and relations need."""
+    s, w, n, e = box
+    keys = ''.join(f'nwr["{k}"];' for k in C.POI_KEYS)
+    life = '|'.join(re.escape(p) for p in C.LIFECYCLE)
+    return (f'[out:xml][timeout:900][maxsize:2000000000][bbox:{s:.6f},{w:.6f},{n:.6f},{e:.6f}];'
+            f'({keys}nwr["railway"~"^(station|halt)$"];nwr[~"^({life}):"~"."];);'
+            '(._;>;);out meta;')
+
+
+def overpass_stamp(head):
+    """The data timestamp from an Overpass XML response's first bytes; raises on a runtime error."""
+    text = head.decode('utf-8', 'replace')
+    remark = re.search(r'<remark>(.*?)</remark>', text, re.S)
+    if remark and 'error' in remark.group(1).lower():
+        raise RuntimeError('Overpass: ' + remark.group(1).strip()[:300])
+    m = re.search(r'osm_base="([^"]+)"', text)
+    if not m:
+        raise RuntimeError('Overpass: no osm_base timestamp in the response')
+    return m.group(1)
+
+
+def from_overpass(box, tmp):
+    """Fetch the box from Overpass into a PBF carrying the data timestamp in its header."""
+    raw, errors = tmp / 'overpass.osm', []
+    for url in OVERPASS:
+        try:
+            subprocess.run(['curl', '-fsS', '--ipv4', '--retry', '3', '--retry-delay', '60', '--retry-all-errors',
+                            '--max-time', '1200', '-A', UA, '--data-urlencode', 'data@-', '-o', str(raw), url],
+                           input=overpass_query(box).encode(), check=True, capture_output=True)
+            with raw.open('rb') as f:
+                head = f.read(4096)
+            with raw.open('rb') as f:
+                f.seek(max(0, raw.stat().st_size - 4096))
+                tail = f.read()
+            stamp = overpass_stamp(head)
+            overpass_stamp(tail + b' osm_base=""')  # a runtime error is reported at the end
+            break
+        except Exception as err:
+            msg = err.stderr.decode(errors='replace').strip() if isinstance(err, subprocess.CalledProcessError) else str(err)
+            errors.append(f'{url.split("/")[2]}: {msg[:200]}')
+    else:
+        raise RuntimeError('; '.join(errors))
+    run(['osmium', 'sort', str(raw), '-o', str(tmp / 'overpass-sorted.pbf'), '--overwrite'])
+    pbf = tmp / 'overpass.osm.pbf'
+    run(['osmium', 'cat', str(tmp / 'overpass-sorted.pbf'), '-o', str(pbf), '--overwrite',
+         f'--output-header=osmosis_replication_timestamp={stamp}'])
+    for x in (raw, tmp / 'overpass-sorted.pbf'):
+        x.unlink()
+    return pbf, url, stamp, errors
+
+
 def fetch(region, cache, out):
     actions_only()
     s, w, n, e = grow(region['bbox'], region['halo_m'])
     tmp = Path(out) / 'osm.tmp'
     tmp.mkdir(parents=True, exist_ok=True)
-    parts, extracts = [], []
+    # 1. Geofabrik extracts (a cached one under REFETCH_H hours old is not fetched again).
+    forced = os.environ.get('OSM_VIA') == 'overpass'
+    got, failed = {}, {}
     for ex in region['geofabrik']:
         pbf = Path(cache) / 'osm' / (ex.replace('/', '_') + '.osm.pbf')
-        fallback = got = None
+        if forced:
+            failed[ex] = 'Overpass forced for this build'
+            continue
         if pbf.exists() and age_hours(run(STAMP + [str(pbf)])) < REFETCH_H:
-            got = 'cache'
-        else:
-            errors = []
-            for url in mirrors(ex):
-                new = pbf.with_suffix('.new')
+            got[ex] = (pbf, 'cache')
+            continue
+        errors = []
+        for url in mirrors(ex):
+            new = pbf.with_suffix('.new')
+            new.unlink(missing_ok=True)
+            try:
+                download(url, new).replace(pbf)
+                got[ex] = (pbf, url)
+                break
+            except Exception as err:
                 new.unlink(missing_ok=True)
-                try:
-                    download(url, new).replace(pbf)
-                    got = url
-                    break
-                except Exception as err:
-                    new.unlink(missing_ok=True)
-                    errors.append(f'{url.split("/")[2]}: {err}')
-            if got is None:
-                # Every mirror failed: keep the last good extract, and the report says so (PLAN 5.1).
-                if not pbf.exists():
-                    raise RuntimeError('; '.join(errors))
-                fallback = '; '.join(errors)
+                errors.append(f'{url.split("/")[2]}: {err}')
+        else:
+            failed[ex] = '; '.join(errors)
+    # 2. Any extract missing: Overpass for the whole box replaces them all. 3. Else the last good extract.
+    sources, note, fallback = [], None, {}
+    if failed:
+        try:
+            pbf, url, stamp, errs = from_overpass([s, w, n, e], tmp)
+            sources = [('overpass', pbf, url, None)]
+            note = 'Geofabrik unavailable; Overpass used'
+        except Exception as err:
+            stale = {ex: Path(cache) / 'osm' / (ex.replace('/', '_') + '.osm.pbf') for ex in failed}
+            missing = [ex for ex, p in stale.items() if not p.exists()]
+            if missing:
+                raise RuntimeError(f'OSM: no extract for {missing}; Geofabrik: {list(failed.values())}; Overpass: {err}')
+            got.update({ex: (p, 'cache') for ex, p in stale.items()})
+            note = 'download failed; last good extract used'
+            fallback = {ex: f'{failed[ex]}; Overpass: {err}' for ex in failed}
+    if not sources:
+        sources = [(ex, pbf, url, fallback.get(ex)) for ex, (pbf, url) in got.items()]
+    parts, extracts = [], []
+    for ex, pbf, url, fb in sources:
         stamp = run(STAMP + [str(pbf)])
         sha = hashlib.sha256(pbf.read_bytes()).hexdigest()
-        extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha, url=got,
-                             **({'fallback': fallback} if fallback else {})))
-        part = tmp / (ex.replace('/', '_') + '.pbf')
+        extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha, url=url,
+                             **({'fallback': fb} if fb else {}),
+                             **({'replaces': failed} if ex == 'overpass' else {})))
+        part = tmp / (ex.replace('/', '_') + '.part.pbf')
         run(['osmium', 'extract', '-b', f'{w},{s},{e},{n}', '-s', 'smart', str(pbf), '-o', str(part), '--overwrite'])
         parts.append(part)
     box = tmp / 'box.pbf'
@@ -139,6 +217,6 @@ def fetch(region, cache, out):
     tmp.rmdir()
     out = dict(source='osm', licence=LICENCE, rows=len(rows), extracts=extracts,
                date=min(x['replication'] for x in extracts)[:10])
-    if any('fallback' in x for x in extracts):
-        out['note'] = 'download failed; last good extract used'
+    if note:
+        out['note'] = note
     return out

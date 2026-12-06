@@ -64,6 +64,9 @@ jobs:
           getent ahosts download.geofabrik.de | awk '{print $1}' | sort -u
           for v in 4 6; do curl -$v -sS -o /dev/null -I -w "IPv$v %{http_code} %{remote_ip}\n" --max-time 20 https://download.geofabrik.de/europe/united-kingdom/england/essex-latest.osm.pbf || echo "IPv$v failed"; done
       - name: Fetch, build and package
+        env:
+          # A commit message containing [overpass] tests the OSM fallback.
+          OSM_VIA: ${{ contains(github.event.head_commit.message, '[overpass]') && 'overpass' || '' }}
         run: |
           python -m builder.run --region "$REGION" --fetch --out out --cache cache \
             --package "https://github.com/${{ github.repository }}/releases/download/build-$REGION-${{ github.run_number }}/"

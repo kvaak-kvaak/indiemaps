@@ -1,3 +1,4 @@
+import pytest
 import io
 import json
 import zipfile
@@ -93,13 +94,17 @@ def test_osm_fetch_falls_back_to_the_last_good_extract(tmp_path, monkeypatch):
             open(cmd[cmd.index('-o') + 1], 'wb').close()
         return ''
     monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    def overpass_down(box, tmp):
+        raise RuntimeError('overpass down')
     monkeypatch.setattr(osm, 'download', fail)
+    monkeypatch.setattr(osm, 'from_overpass', overpass_down)
     monkeypatch.setattr(osm, 'run', fake_run)
     (tmp_path / 'cache' / 'osm').mkdir(parents=True)
     (tmp_path / 'cache' / 'osm' / 'x_y.osm.pbf').write_bytes(b'old')
     region = {'bbox': [51.5, 0.6, 51.6, 0.8], 'halo_m': 0, 'geofabrik': ['x/y']}
     snap = osm.fetch(region, tmp_path / 'cache', tmp_path / 'out')
-    assert snap['note'] == 'download failed; last good extract used' and 'refused' in snap['extracts'][0]['fallback']
+    assert snap['note'] == 'download failed; last good extract used'
+    assert 'refused' in snap['extracts'][0]['fallback'] and 'overpass down' in snap['extracts'][0]['fallback']
     extract = next(c for c in calls if c[1] == 'extract')
     assert extract[3] == '0.6,51.5,0.8,51.6'
 
@@ -120,3 +125,39 @@ def test_osm_mirrors_and_refetch_age():
     now = datetime.datetime(2026, 12, 5, 12, tzinfo=datetime.timezone.utc)
     assert osm.age_hours('2026-12-04T21:00:00Z', now) == 15
     assert osm.age_hours('', now) == float('inf')
+
+
+def test_overpass_query_and_response_checks():
+    q = osm.overpass_query([51.5, 0.6, 51.6, 0.8])
+    assert '[bbox:51.500000,0.600000,51.600000,0.800000]' in q and 'nwr["amenity"];' in q and 'nwr["shop"];' in q
+    assert '"^(station|halt)$"' in q and 'disused' in q and q.endswith('(._;>;);out meta;')
+    head = b'<?xml version="1.0"?><osm version="0.6"><meta osm_base="2026-12-06T09:59:58Z"/><node id="1"'
+    assert osm.overpass_stamp(head) == '2026-12-06T09:59:58Z'
+    with pytest.raises(RuntimeError, match='timed out'):
+        osm.overpass_stamp(b'<remark> runtime error: Query timed out in "query" </remark> osm_base="x"')
+    with pytest.raises(RuntimeError, match='no osm_base'):
+        osm.overpass_stamp(b'<html>Too Many Requests</html>')
+
+
+def test_osm_fetch_uses_overpass_when_forced(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_overpass(box, tmp):
+        p = tmp / 'overpass.osm.pbf'
+        p.write_bytes(b'pbf')
+        return p, 'https://overpass-api.de/api/interpreter', '2026-12-06T09:59:58Z', []
+
+    def fake_run(cmd):
+        calls.append(cmd)
+        if cmd[1] == 'fileinfo':
+            return '2026-12-06T09:59:58Z'
+        open(cmd[cmd.index('-o') + 1], 'w').close()
+        return ''
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    monkeypatch.setenv('OSM_VIA', 'overpass')
+    monkeypatch.setattr(osm, 'from_overpass', fake_overpass)
+    monkeypatch.setattr(osm, 'run', fake_run)
+    region = {'bbox': [51.5, 0.6, 51.6, 0.8], 'halo_m': 0, 'geofabrik': ['x/y']}
+    snap = osm.fetch(region, tmp_path / 'cache', tmp_path / 'out')
+    assert snap['note'] == 'Geofabrik unavailable; Overpass used' and snap['date'] == '2026-12-06'
+    assert snap['extracts'][0]['extract'] == 'overpass' and 'x/y' in snap['extracts'][0]['replaces']
