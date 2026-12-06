@@ -17,12 +17,14 @@ BASE = 'https://github.com/kvaak-kvaak/indiemaps/releases/download/crawl-{region
 
 def normalize(r):
     r = upgrade(dict(r))
-    usable = r.get('fetch_ok') and (r.get('name_on_page') or r.get('identity_match'))
+    usable = r.get('fetch_ok') and (r.get('address_match') or r.get('name_on_page') or r.get('identity_match')) \
+        and not r.get('closed_notice') and not r.get('page_state')
     return row(ref='site:' + r['url'], source='site', name=r.get('name'), lat=None, lon=None, precision=None,
                opening_hours=r.get('hours') if usable and not r.get('hours_conflict') else None,
                source_date=r.get('crawled_at'),
-               extra={k: r.get(k) for k in ('url', 'place_ids', 'fetch_ok', 'dead', 'blocked', 'skipped', 'name_on_page', 'hours_method',
-                                             'identity_match', 'hours_conflict', 'js_required', 'menu', 'socials')})
+               extra={k: r.get(k) for k in ('v', 'url', 'place_ids', 'fetch_ok', 'dead', 'blocked', 'skipped', 'name_on_page',
+                                             'hours_method', 'identity_match', 'hours_conflict', 'js_required', 'menu', 'socials',
+                                             'address_match', 'closed_notice', 'page_state')})
 
 
 def fetch(region, cache, out):

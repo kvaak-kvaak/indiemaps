@@ -95,8 +95,9 @@ def osm_duplicates(namer, rows):
     return merged
 
 
-def build(region, rows, as_of, min_confidence, decisions=()):
-    """rows: {source: [row]}. Returns (places, audit, stats, namer)."""
+def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
+    """rows: {source: [row]}; brand_hosts: {host: {brand, national, here}} from AllThePlaces.
+    Returns (places, audit, stats, namer)."""
     C.retag(rows)
     stale_decisions = []
     allrows = [r for rs in rows.values() for r in rs if r.get('name')]
@@ -276,10 +277,13 @@ def build(region, rows, as_of, min_confidence, decisions=()):
     if rows.get('site'):
         stats['site'] = dict(rows=len(rows['site']), **attached)
 
+    unlisted = brand_unlisted(namer, places, brand_hosts or {})
+    if brand_hosts is not None:
+        stats['brand_unlisted'] = dict(hosts=len(brand_hosts), places=len(unlisted))
     out = []
     for p in places.values():
         pos = p.position()
-        ev = evidence.assess(p.members, as_of)
+        ev = evidence.assess(p.members, as_of, extra=[unlisted[p.id]] if p.id in unlisted else ())
         out.append(dict(
             id=p.id, name=p.fields().get('name', {}).get('value'), position=pos,
             in_region=inside(region['bbox'], pos['lat'], pos['lon']),
@@ -296,6 +300,25 @@ def build(region, rows, as_of, min_confidence, decisions=()):
                           lat=r['lat'], lon=r['lon']))
     stats['decisions'] = dict(given=len(decisions), applied=by_decision, not_applied=stale_decisions)
     return out, audit, dict(stats), namer
+
+
+def brand_unlisted(namer, places, hosts):
+    """{place id: evidence} for places that link a chain's website but aren't on the chain's own branch list.
+
+    The brand lists its branches (AllThePlaces); a branch it doesn't list here is closed,
+    or a second listing of a branch that is. Either way it shouldn't stand as its own pin."""
+    from builder.sources.atp import host_candidates
+    out = {}
+    for p in places.values():
+        if any(m['source'] == 'atp' for m in p.members):
+            continue
+        f = p.fields()
+        hit = next((dict(hosts[h], host=h) for h in host_candidates((f.get('website') or {}).get('value')) if h in hosts), None)
+        name = (f.get('name') or {}).get('value') or ''
+        if hit and namer.compare(name, hit['brand'])[0] in ('equal', 'contained'):
+            out[p.id] = dict(source='atp', ref='atp-host:' + hit['host'], kind='brand_unlisted', date=None, weight=0.0,
+                             note=f"{hit['brand']}: {hit['national']} branches listed nationally, {hit['here']} in the area")
+    return out
 
 
 def site_key(url):

@@ -297,6 +297,55 @@ def name_on_page(name, text, postcode, html_text=''):
     return False
 
 
+# IndieMaps builder additions (6 Dec): is the page about THIS premises, and does it say it's gone?
+GENERIC_STREETS = {'high street', 'high road', 'station road', 'london road', 'church road', 'main road', 'the broadway',
+                   'broadway', 'victoria road', 'queens road', 'park road', 'north street', 'south street', 'west street',
+                   'east street', 'the parade', 'market place'}
+CLOSED_NOTICE_RE = re.compile(
+    r"\b(?:permanently closed|closed permanently|ceased trading|no longer trading|closed (?:its|our) doors for good"
+    r"|closed (?:its|our) doors for the (?:last|final) time"
+    r"|(?:we|shop|store|restaurant|cafe|café|salon|business|pub|bar|branch)\s+(?:has|have)\s+(?:now\s+)?(?:permanently\s+)?closed"
+    r"(?!\s+(?:on|for|at|from|until|till|over|early|today|tomorrow|this|the|our|bookings|orders|online|temporarily)))", re.I)
+TEMPORARY_RE = re.compile(r'temporar|covid|coronavirus|lockdown|refurb|holiday|christmas|bank holiday|reopen', re.I)
+PARKED_RE = re.compile(
+    r"(?:this|the) domain(?: name)? (?:is|may be) for sale|buy this domain|domain (?:is )?parked|sedoparking|parkingcrew"
+    r"|bodis\.com|hugedomains|afternic|domain has expired|this domain has been registered|account (?:has been )?suspended"
+    r"|future home of something", re.I)
+PLACEHOLDER_RE = re.compile(r"coming soon|under construction|launching soon|welcome to nginx|default (?:web )?page|it works!"
+                            r"|index of /", re.I)
+
+
+def address_on_page(texts, raw, postcode, street=None):
+    """'postcode' or 'street' when this premises' own address is on a fetched page, else None.
+    A national site's home page names the brand, not this branch's address."""
+    pc = re.sub(r'\s+', '', postcode or '').lower()
+    if len(pc) >= 5 and any(pc in re.sub(r'\s+', '', t).lower() for t in list(texts) + [raw]):
+        return 'postcode'
+    s = ' '.join(norm(street).split())
+    if s and len(s.split()) >= 2 and s not in GENERIC_STREETS and any(s in ' '.join(norm(t).split()) for t in texts):
+        return 'street'
+    return None
+
+
+def closed_notice(texts):
+    """The phrase when a page says the business has closed for good; temporary closures don't count."""
+    for t in texts:
+        for m in CLOSED_NOTICE_RE.finditer(t):
+            near = t[max(0, m.start() - 150):m.end() + 150]
+            if not TEMPORARY_RE.search(near):
+                return ' '.join(m.group(0).lower().split())[:40]
+    return None
+
+
+def page_state(text, raw):
+    """'parked' (domain for sale, suspended hosting), 'placeholder' (coming soon, server default) or None."""
+    if PARKED_RE.search(text) or PARKED_RE.search(raw[:20000]):
+        return 'parked'
+    if len(text) < 800 and PLACEHOLDER_RE.search(text):
+        return 'placeholder'
+    return None
+
+
 def iter_jsonld(html_text):
     for m in re.finditer(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
                          html_text, flags=re.S | re.I):
@@ -940,6 +989,10 @@ def _parse(poi, res, home, t_start):
                 seen_snips.add(h['osm'])
                 res['regex'].append(h)
     res['regex'] = res['regex'][:10]
+    texts = [home_text] + extra_texts
+    res['address_match'] = address_on_page(texts, html0, poi.get('postcode'), poi.get('street'))
+    res['closed_notice'] = closed_notice(texts)
+    res['page_state'] = page_state(home_text, html0)
     primary, alt, conflict = verdict(res['jsonld'], res['regex'])
     res['hours_primary'] = primary
     res['hours_alt'] = alt

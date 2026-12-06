@@ -69,3 +69,77 @@ def test_first_crawl_rows_with_hours_as_dicts_still_read():
                hours_primary={'osm': 'Tu-Su 12:00-22:00', 'method': 'regex', 'kind': 'dine-in'})
     c = crawl.compact('https://m.co', dict(name='M', place_ids=['a']), res)
     assert c['hours'] == 'Tu-Su 12:00-22:00' and c['hours_method'] == 'regex'
+
+
+# Crawl v2 (6 Dec): a live site counts only when a page shows this premises' address.
+
+from builder.crawl import sitehours as S
+from builder.sources import atp
+from tests.test_assemble import osm
+
+
+def test_address_on_page_needs_this_premises_postcode_or_a_distinctive_street():
+    assert S.address_on_page(['Visit us at 12 Hamlet Court Road, SS0 7EX'], '', 'SS0 7EX') == 'postcode'
+    assert S.address_on_page(['Find us'], '{"postalCode":"SS0  7EX"}', 'SS0 7EX') == 'postcode'
+    assert S.address_on_page(['12 Hamlet Court Road, Westcliff'], '', None, 'Hamlet Court Road') == 'street'
+    assert S.address_on_page(['Stores on every High Street'], '', None, 'High Street') is None
+    assert S.address_on_page(['wilko: shop online for homewares'], '', 'SS1 1AB', 'High Street') is None
+
+
+def test_closure_notices_are_permanent_ones_only():
+    assert S.closed_notice(['After 30 years we have now closed. Thank you all.']) == 'we have now closed'
+    assert S.closed_notice(['The company ceased trading in 2024.']) == 'ceased trading'
+    assert S.closed_notice(['We have closed on Mondays until spring.']) is None
+    assert S.closed_notice(['Due to COVID-19 we have closed temporarily.']) is None
+    assert S.closed_notice(['We have now closed for the Christmas holidays.']) is None
+    assert S.closed_notice(['Open daily 9-5. Closed Sundays.']) is None
+
+
+def test_parked_and_placeholder_pages():
+    assert S.page_state('This domain may be for sale. Buy this domain today!', '') == 'parked'
+    assert S.page_state('Coming soon', '<html>') == 'placeholder'
+    assert S.page_state('Coming soon: our new winter menu. ' + 'Fresh food daily. ' * 60, '') is None
+
+
+def test_v2_site_counts_only_with_the_address_on_the_page():
+    national = site_row('https://www.wilko.com/', v=2, address_match=None)
+    local = site_row('https://moonfish.co.uk', v=2, address_match='postcode')
+    closed = site_row('https://moonfish.co.uk', v=2, address_match='postcode', closed_notice='we have now closed')
+    parked = site_row('https://moonfish.co.uk', v=2, page_state='parked')
+    assert evidence.item(national, AS_OF) is None
+    assert evidence.item(local, AS_OF)['kind'] == 'website_live'
+    assert evidence.item(closed, AS_OF)['kind'] == 'website_says_closed' and closed['opening_hours'] is None
+    assert evidence.item(parked, AS_OF)['kind'] == 'website_dead'
+    first_crawl = site_row('https://moonfish.co.uk')
+    assert evidence.item(first_crawl, AS_OF)['kind'] == 'website_live'
+
+
+def test_a_closure_notice_keeps_a_place_off_the_map():
+    r = rows()
+    r['osm'].append(osm('osm:n88', 'Gull Cafe', 51.57, 0.66, amenity='cafe', website='https://gullcafe.co.uk'))
+    r['site'] = [site_row('https://gullcafe.co.uk', 'osm:n88', v=2, address_match='postcode', closed_notice='we have closed')]
+    places, *_ = assemble.build(REGION, r, AS_OF, 0.77)
+    p = next(p for p in places if p['id'] == 'osm:n88')
+    assert p['status'] == 'unknown' and any(e['kind'] == 'website_says_closed' for e in p['evidence'])
+
+
+def test_brand_hosts_are_one_chain_sites_not_booking_platforms():
+    nat = [dict(website=f'https://www.frankieandbennys.com/restaurants/{i}', brand="Frankie & Benny's", name='x') for i in range(6)]
+    nat += [dict(website=f'https://www.fresha.com/a/salon-{i}', brand=None, name=f'Salon {i}') for i in range(9)]
+    hosts = atp.brand_hosts(nat, nat[:1])
+    assert set(hosts) == {'frankieandbennys.com'} and hosts['frankieandbennys.com']['here'] == 1
+    assert atp.host_candidates('https://restaurants.frankieandbennys.com/x') == ['restaurants.frankieandbennys.com', 'frankieandbennys.com']
+    assert atp.host_candidates('http://gullcafe.co.uk') == ['gullcafe.co.uk']
+
+
+def test_a_chain_listing_the_brand_does_not_list_here_is_search_only():
+    r = rows()
+    r['osm'].append(osm('osm:n99', "Frankie & Benny's", 51.57, 0.66, amenity='restaurant'))
+    r['osm'][-1]['website'] = 'https://www.frankieandbennys.com/restaurants/'
+    hosts = {'frankieandbennys.com': dict(brand="Frankie & Benny's", national=120, here=0)}
+    places, _, stats, _ = assemble.build(REGION, r, AS_OF, 0.77, brand_hosts=hosts)
+    p = next(p for p in places if p['id'] == 'osm:n99')
+    assert p['status'] == 'unknown' and any(e['kind'] == 'brand_unlisted' for e in p['evidence'])
+    assert stats['brand_unlisted'] == dict(hosts=1, places=1)
+    places, *_ = assemble.build(REGION, r, AS_OF, 0.77)
+    assert next(p for p in places if p['id'] == 'osm:n99')['status'] == 'open'

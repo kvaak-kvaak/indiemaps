@@ -6,6 +6,8 @@ presence labels before the map filter uses them (step 1 report).
 import datetime
 
 CLOSED_STATUS = {'closed', 'permanently_closed'}
+# Doubts that keep a place off the map (search only) unless a survey or the brand's own list says it's there.
+CAPS = {'register_delisted', 'website_says_closed', 'brand_unlisted'}
 
 
 def age_days(date, as_of):
@@ -33,9 +35,19 @@ def item(m, as_of):
         conf = float(x.get('confidence') or 0)
         return dict(source=src, ref=m['ref'], kind='listed', date=date, weight=round(0.5 * conf, 3))
     if src == 'site':
-        if x.get('dead'):
+        if x.get('dead') or x.get('page_state') == 'parked':
             return dict(source=src, ref=m['ref'], kind='website_dead', date=date, weight=0.0)
-        if x.get('fetch_ok') and (x.get('name_on_page') or x.get('identity_match')):
+        if not x.get('fetch_ok'):
+            return None
+        if x.get('closed_notice'):
+            return dict(source=src, ref=m['ref'], kind='website_says_closed', date=date, weight=0.0)
+        if x.get('v'):
+            # A live site is evidence for this premises only when a page shows its own address:
+            # national sites (wilko, Ford) and someone else's website name the business but not the branch.
+            live = bool(x.get('address_match')) and not x.get('page_state')
+        else:
+            live = x.get('name_on_page') or x.get('identity_match')  # first crawl (6 Dec), until re-crawled
+        if live:
             return dict(source=src, ref=m['ref'], kind='website_live', date=date, weight=0.45)
         return None
     if src == 'fsa':
@@ -44,8 +56,9 @@ def item(m, as_of):
     return None
 
 
-def assess(members, as_of):
-    ev = [e for e in (item(m, as_of) for m in members) if e]
+def assess(members, as_of, extra=()):
+    """extra: place-level evidence items from assembly (brand_unlisted)."""
+    ev = [e for e in (item(m, as_of) for m in members) if e] + list(extra)
     miss = 1.0
     for e in ev:
         if e['kind'] != 'closed':
@@ -59,7 +72,7 @@ def assess(members, as_of):
     strong = any(e['kind'] in ('surveyed', 'listed_by_brand') and e['weight'] >= 0.85 for e in ev)
     if closed and all((e['date'] or '') >= newest_open for e in closed):
         status = 'closed'
-    elif delisted and not strong:
+    elif any(e['kind'] in CAPS for e in ev) and not strong:
         status = 'unknown'
     elif score >= 0.6:
         status = 'open'

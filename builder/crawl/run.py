@@ -24,6 +24,7 @@ from builder.crawl import sitehours as S
 
 CHAIN_HOSTS = 3
 BLOCKED = {401, 403, 429, 503}
+VERSION = 2  # 2: address on page, closure notices, parked domains (6 Dec). Older rows are crawled again.
 
 
 def host(url):
@@ -43,7 +44,7 @@ def targets(places):
             site = 'https://' + site
         by_host[host(site)] += 1
         t = picked.setdefault(site, dict(name=p['name'], postcode=(p['fields'].get('postcode') or {}).get('value'),
-                                         place_ids=[]))
+                                         street=(p['fields'].get('street') or {}).get('value'), place_ids=[]))
         t['place_ids'].append(p['id'])
     return {u: t for u, t in picked.items() if by_host[host(u)] < CHAIN_HOSTS}
 
@@ -67,10 +68,11 @@ def compact(url, t, res):
     status = first.get('status')
     error = first.get('error') or res.get('error')
     extras = res.get('extras') or {}
+    state = res.get('page_state')
     return dict(
-        url=url, host=host(url), place_ids=t['place_ids'], name=t['name'], crawled_at=res.get('crawled_at'),
+        v=VERSION, url=url, host=host(url), place_ids=t['place_ids'], name=t['name'], crawled_at=res.get('crawled_at'),
         fetch_ok=bool(res.get('fetch_ok')), skipped=res.get('skipped'), status=status, error=(error or None) and str(error)[:160],
-        dead=res.get('skipped') == 'dead-domain' or bool(error and any(
+        dead=res.get('skipped') == 'dead-domain' or state == 'parked' or bool(error and any(
             k in str(error).lower() for k in ('name or service not known', 'nodename nor servname', 'no address associated',
                                               'connection refused', 'certificate verify failed'))),
         blocked=status in BLOCKED, name_on_page=bool(res.get('name_on_page')),
@@ -79,6 +81,7 @@ def compact(url, t, res):
         hours_method=res['hours_primary'].get('method') if isinstance(res.get('hours_primary'), dict) else None,
         hours_conflict=bool(res.get('internal_conflict')), hours_jsonld=bool(res.get('jsonld')),
         js_required=bool(res.get('js_required')),
+        address_match=res.get('address_match'), closed_notice=res.get('closed_notice'), page_state=state,
         menu=[m['url'] for m in (extras.get('menu') or [])][:3], socials=res.get('socials') or {},
     )
 
@@ -112,7 +115,7 @@ def main():
     prev = {r['url']: upgrade(r) for r in read_jsonl(a.previous)} if a.previous else {}
     for url, t in want.items():
         r = prev.get(url)
-        fresh = r and r.get('fetch_ok') and r.get('crawled_at') and \
+        fresh = r and r.get('v') == VERSION and r.get('fetch_ok') and r.get('crawled_at') and \
             (today - datetime.date.fromisoformat(r['crawled_at'])).days <= a.max_age
         if fresh:
             keep.append(dict(r, place_ids=t['place_ids'], name=t['name']))
@@ -132,7 +135,7 @@ def main():
         url, t = item
         if time.time() - start > a.budget_min * 60:
             return None
-        return compact(url, t, S.process(dict(name=t['name'], website=url, postcode=t['postcode'])))
+        return compact(url, t, S.process(dict(name=t['name'], website=url, postcode=t['postcode'], street=t.get('street'))))
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.workers) as ex:
         for i, r in enumerate(ex.map(one, todo), 1):
@@ -156,8 +159,10 @@ def main():
         hours_jsonld=sum(r.get('hours_method') == 'json-ld' for r in rows),
         hours_conflict=sum(r['hours_conflict'] for r in rows), js_required=sum(r['js_required'] for r in rows),
         menu=sum(bool(r['menu']) for r in rows), socials=sum(bool(r['socials']) for r in rows),
+        address_on_page=sum(bool(r.get('address_match')) for r in rows), closed_notice=sum(bool(r.get('closed_notice')) for r in rows),
+        parked=sum(r.get('page_state') == 'parked' for r in rows), placeholder=sum(r.get('page_state') == 'placeholder' for r in rows),
     )
-    summary['shares'] = {k: round(summary[k] / n, 3) for k in ('fetched', 'dead', 'blocked', 'hours', 'name_on_page')}
+    summary['shares'] = {k: round(summary[k] / n, 3) for k in ('fetched', 'dead', 'blocked', 'hours', 'name_on_page', 'address_on_page')}
     write_json(summary, out / 'summary.json')
     print(json.dumps(summary, indent=1))
 

@@ -56,7 +56,10 @@ def main():
     as_of = datetime.date.fromisoformat(a.as_of)
     dfile = ROOT / 'decisions' / f'{a.region}.yaml'
     decisions = yaml.safe_load(dfile.read_text()) if dfile.exists() else []
-    places, audit, stats, namer = assemble.build(region, rows, as_of, region.get('overture_min_confidence', 0.77), decisions)
+    hosts_file = inputs / 'atp-hosts.json'
+    hosts = json.loads(hosts_file.read_text()) if hosts_file.exists() and 'error' not in snaps.get('atp', {}) else None
+    places, audit, stats, namer = assemble.build(region, rows, as_of, region.get('overture_min_confidence', 0.77), decisions,
+                                                 brand_hosts=hosts)
     key = assemble.answer_key(namer, rows, places)
     cases = specimens.run(region['id'], places)
     pos, review = report.positions(places)

@@ -16,6 +16,43 @@ SPIDER = re.compile(rb'"@spider":\s*"([^"]+)"')
 COUNTRY_BOX = {'GB': (49.8, 61.0, -8.7, 2.0), 'FI': (59.5, 70.2, 19.0, 31.6)}
 KEEP_LINEAGE = {'S_ATP_BRANDS', None}
 SKIP_TAGS = ('ref', 'nsi_id', 'branch')
+BRAND_HOST_MIN = 5     # a website host is a brand's when it serves at least this many branches nationally...
+BRAND_HOST_SHARE = 0.9  # ...and nearly all of them carry one brand (booking platforms carry many)
+
+
+def site_host(url):
+    """'example.co.uk' from a website, without scheme or www."""
+    u = (url or '').strip().lower()
+    u = u.split('://', 1)[1] if '://' in u else u
+    h = u.split('/', 1)[0].split('?', 1)[0].split(':', 1)[0]
+    return h[4:] if h.startswith('www.') else h
+
+
+def host_candidates(url):
+    """The host and, for a subdomain, its parent: stores.brand.com also tries brand.com."""
+    h = site_host(url)
+    if not h:
+        return []
+    parts = h.split('.')
+    second_level = len(parts) == 3 and parts[-2] in ('co', 'org', 'ac', 'gov', 'ltd', 'plc', 'me', 'net')
+    return [h, '.'.join(parts[1:])] if len(parts) >= 3 and not second_level else [h]
+
+
+def brand_hosts(national_rows, region_rows):
+    """{host: {brand, national, here}} for websites that belong to one chain in AllThePlaces."""
+    brands = collections.defaultdict(collections.Counter)
+    for r in national_rows:
+        h = site_host(r.get('website'))
+        if h:
+            brands[h][r.get('brand') or r.get('name')] += 1
+    here = collections.Counter(site_host(r.get('website')) for r in region_rows)
+    out = {}
+    for h, c in brands.items():
+        n = sum(c.values())
+        brand, top = c.most_common(1)[0]
+        if n >= BRAND_HOST_MIN and brand and top / n >= BRAND_HOST_SHARE:
+            out[h] = dict(brand=brand, national=n, here=here[h])
+    return out
 
 
 def normalize(props, lat, lon, spider, collected):
@@ -120,7 +157,10 @@ def national(cache, country, run=None):
 def fetch(region, cache, out):
     run, path = national(cache, region['country'])
     box = grow(region['bbox'], region['halo_m'])
-    inbox = [r for r in read_rows(path) if inside(box, r['lat'], r['lon'])]
+    national_rows = read_rows(path)
+    inbox = [r for r in national_rows if inside(box, r['lat'], r['lon'])]
+    hosts = brand_hosts(national_rows, inbox)
+    write_json(hosts, Path(out) / 'atp-hosts.json')
     rows = [r for r in inbox if C.is_venue(r['tags'])]
     skipped = collections.Counter(next((f'{k}={r["tags"][k]}' for k in C.POI_KEYS if r['tags'].get(k)), 'none')
                                   for r in inbox if not C.is_venue(r['tags']))
@@ -128,4 +168,5 @@ def fetch(region, cache, out):
     ledger = json.loads(path.with_suffix('.ledger.json').read_text())
     spiders = collections.Counter(r['extra'].get('spider') for r in rows)
     return dict(source='atp', licence=LICENCE, run=run, rows=len(rows), spiders_in_region=dict(spiders),
-                spiders_in_country=len(ledger['spiders']), not_venues=dict(skipped.most_common(15)), date=run[:10])
+                spiders_in_country=len(ledger['spiders']), not_venues=dict(skipped.most_common(15)), date=run[:10],
+                brand_hosts=len(hosts))
