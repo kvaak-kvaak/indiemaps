@@ -48,7 +48,7 @@ class Place:
         c = cand(self.members[0])
         pos = self.position()
         brand = self.fields().get('brand')
-        c.update(ref=self.id, lat=pos['lat'], lon=pos['lon'], brand=brand and brand['value'])
+        c.update(ref=self.id, lat=pos['lat'], lon=pos['lon'], brand=brand and brand['value'], kind=C.kind(self.tags()))
         if not c['addr']:
             c['addr'] = next((a for a in (cand(m)['addr'] for m in self.members if m['source'] != 'fsa') if a), None)
         return c
@@ -322,7 +322,7 @@ def place_cand(p):
     f = {k: v['value'] for k, v in p['fields'].items()}
     return dict(ref=p['id'], name=p['name'], brand=f.get('brand'), lat=p['position']['lat'], lon=p['position']['lon'],
                 pc=postcode(f.get('postcode')) or postcode(f.get('address')), addr=addr_key(f.get('address')),
-                veto=vetoed(p['tags']))
+                veto=vetoed(p['tags']), kind=C.kind(p['tags']))
 
 
 def answer_key(namer, rows, places):

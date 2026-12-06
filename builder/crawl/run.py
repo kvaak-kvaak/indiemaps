@@ -48,6 +48,19 @@ def targets(places):
     return {u: t for u, t in picked.items() if by_host[host(u)] < CHAIN_HOSTS}
 
 
+def hours_text(h):
+    """The OSM opening_hours string from a verdict ({osm, method, kind}) or a plain string."""
+    return (h.get('osm') if isinstance(h, dict) else h) or None
+
+
+def upgrade(r):
+    """Rows from the first crawl (6 Dec) stored hours as dicts."""
+    if isinstance(r.get('hours'), dict):
+        r['hours_method'] = r['hours'].get('method')
+    r['hours'], r['hours_alt'] = hours_text(r.get('hours')), hours_text(r.get('hours_alt'))
+    return r
+
+
 def compact(url, t, res):
     """The facts kept from one crawl result."""
     first = (res.get('pages') or [{}])[0]
@@ -62,7 +75,8 @@ def compact(url, t, res):
                                               'connection refused', 'certificate verify failed'))),
         blocked=status in BLOCKED, name_on_page=bool(res.get('name_on_page')),
         identity_match=bool(res.get('identity_match')),
-        hours=res.get('hours_primary') or None, hours_alt=res.get('hours_alt') or None,
+        hours=hours_text(res.get('hours_primary')), hours_alt=hours_text(res.get('hours_alt')),
+        hours_method=res['hours_primary'].get('method') if isinstance(res.get('hours_primary'), dict) else None,
         hours_conflict=bool(res.get('internal_conflict')), hours_jsonld=bool(res.get('jsonld')),
         js_required=bool(res.get('js_required')),
         menu=[m['url'] for m in (extras.get('menu') or [])][:3], socials=res.get('socials') or {},
@@ -95,7 +109,7 @@ def main():
     want = targets(places)
     today = datetime.date.today()
     keep, todo = [], []
-    prev = {r['url']: r for r in read_jsonl(a.previous)} if a.previous else {}
+    prev = {r['url']: upgrade(r) for r in read_jsonl(a.previous)} if a.previous else {}
     for url, t in want.items():
         r = prev.get(url)
         fresh = r and r.get('fetch_ok') and r.get('crawled_at') and \
@@ -139,7 +153,7 @@ def main():
         fetched=sum(r['fetch_ok'] for r in rows), dead=sum(r['dead'] for r in rows),
         blocked=sum(r['blocked'] for r in rows), social_or_marketplace=sum(bool(r['skipped']) and not r['dead'] for r in rows),
         name_on_page=sum(r['name_on_page'] for r in rows), hours=sum(bool(r['hours']) for r in rows),
-        hours_jsonld=sum(bool(r['hours']) and r['hours_jsonld'] for r in rows),
+        hours_jsonld=sum(r.get('hours_method') == 'json-ld' for r in rows),
         hours_conflict=sum(r['hours_conflict'] for r in rows), js_required=sum(r['js_required'] for r in rows),
         menu=sum(bool(r['menu']) for r in rows), socials=sum(bool(r['socials']) for r in rows),
     )

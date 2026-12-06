@@ -59,3 +59,13 @@ def test_dead_or_unconfirmed_sites_give_no_hours():
     assert site_row('https://x.co', hours_conflict=True)['opening_hours'] is None
     dead = evidence.item(site_row('https://x.co', dead=True, fetch_ok=False), AS_OF)
     assert dead['kind'] == 'website_dead' and dead['weight'] == 0
+
+
+def test_first_crawl_rows_with_hours_as_dicts_still_read():
+    r = site_row('https://m.co', hours={'osm': 'Mo-Sa 09:00-18:00', 'method': 'json-ld', 'kind': 'dine-in'},
+                 hours_alt={'osm': 'Mo-Sa 09:00-19:00', 'method': 'regex', 'kind': 'dine-in'})
+    assert r['opening_hours'] == 'Mo-Sa 09:00-18:00' and r['extra']['hours_method'] == 'json-ld'
+    res = dict(fetch_ok=True, crawled_at='2026-12-06', pages=[{'status': 200}], name_on_page=True,
+               hours_primary={'osm': 'Tu-Su 12:00-22:00', 'method': 'regex', 'kind': 'dine-in'})
+    c = crawl.compact('https://m.co', dict(name='M', place_ids=['a']), res)
+    assert c['hours'] == 'Tu-Su 12:00-22:00' and c['hours_method'] == 'regex'

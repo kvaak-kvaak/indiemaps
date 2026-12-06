@@ -55,6 +55,44 @@ gh run download <run id> -R kvaak-kvaak/indiemaps -D /tmp/b
 .venv/bin/python -m builder.run --region southend --out /tmp/b/southend-build
 ```
 
+## OSM when Geofabrik refuses
+
+Geofabrik and overpass-api.de refuse some GitHub runners at the connection
+(seen 5 and 6 Dec). The adapter tries, in order:
+1. A cached extract under 20 hours old.
+2. Geofabrik.
+3. Overpass for the region's box: each feature's centre, tags and
+   metadata, from overpass-api.de, then private.coffee, then
+   kumi.systems.
+4. The last good extract from the Actions cache. The report notes this.
+
+A commit message containing `[overpass]` forces step 3, to test it.
+
+## Website crawl
+
+`.github/workflows/crawl.yml` crawls venues' own websites for hours, menu
+links, social profiles and liveness. It runs on Actions only, never on a
+personal computer.
+
+The job:
+1. Reads places from the last good build's artifact.
+2. Crawls in-region independents with a website: no AllThePlaces member,
+   and a host shared by fewer than 3 places. It obeys robots.txt and
+   waits at least 0.5 s between hits to one host.
+3. Reuses results younger than 30 days.
+4. Uploads `site.jsonl.gz`, `summary.json` and `dead.json` to the
+   release `crawl-<region>`.
+
+The next build reads that release as its `site` source:
+- Rows never pin a place.
+- Hours rank after OSM and ATP, before Overture.
+- A live site that names the venue counts as evidence (weight 0.45). A
+  dead domain is recorded with weight 0.
+
+Nothing from a page is kept beyond hours strings and links: no page copy,
+no images. Runs on push to `builder/crawl/**`, and monthly once `builder`
+is the default branch (D9).
+
 ## Phones
 
 - **Sailfish Kartat:** Settings → Place pack catalogue → "New builder

@@ -22,10 +22,11 @@ import re
 
 from rapidfuzz.distance import JaroWinkler, Levenshtein
 
-from builder.categories import vetoed
+from builder.categories import kind, kind_conflict, vetoed
 from builder.common import Grid, addr_key, fold, hav, postcode
 
 SAME_SPOT_M = 15
+BRAND_SPOT_M = 30
 INFO_MIN = 7.0      # about: a word used by <= ~0.1% of names in the box
 INFO_NEAR = 4.5     # allowed within 30 m
 FAR_M = 3000
@@ -97,7 +98,7 @@ def cand(r):
     """A source row as a match candidate."""
     return dict(ref=r['ref'], name=r['name'], brand=r.get('brand'), lat=r['lat'], lon=r['lon'],
                 pc=postcode(r.get('postcode')) or postcode(r.get('address')),
-                addr=addr_key(r.get('address')), veto=vetoed(r.get('tags') or {}))
+                addr=addr_key(r.get('address')), veto=vetoed(r.get('tags') or {}), kind=kind(r.get('tags')))
 
 
 class Namer:
@@ -197,9 +198,10 @@ def decide(namer, x, y, d):
     pc_same = pc_both and x['pc'] == y['pc']
     sector_same = pc_both and x['pc'][:-2] == y['pc'][:-2]
     addr_same = bool(x.get('addr') and y.get('addr') and x['addr'] == y['addr'])
-    # Same brand at the same street address ('Premier' at SOS Convenience Store) or on the same
-    # spot ('Harvester' 9 m from The Shorehouse, brand Harvester).
-    if y.get('brand') and ((addr_same and d <= 150) or d <= SAME_SPOT_M) \
+    # Same brand and the same kind of business, at the same street address ('Premier' at SOS
+    # Convenience Store) or on the same spot ('Harvester' 17 m from The Shorehouse, brand Harvester).
+    if y.get('brand') and ((addr_same and d <= 150) or d <= BRAND_SPOT_M) \
+            and not kind_conflict(x.get('kind'), y.get('kind')) \
             and namer.compare(x.get('brand') or x['name'], y['brand'])[0] in ('equal', 'contained'):
         return 'brand-at-address' if addr_same else 'brand-on-spot'
     # Postcodes. A different sector rules a link out unless the names are equal and close, or the

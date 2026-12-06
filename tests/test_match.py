@@ -50,3 +50,14 @@ def test_one_to_one_keeps_the_nearest():
     near, far = rec('x1', 'Papitos', lat=51.5401), rec('x2', 'Papitos', lat=51.5410)
     links = match(n, [far, near], [y])
     assert list(links) == ['x1']
+
+
+def test_brand_links_need_the_same_kind_of_business():
+    from builder.match import cand, decide
+    coop_food = cand(dict(ref='f', name='The Co-operative Group', lat=51.5, lon=0.7, tags={'shop': 'supermarket'}))
+    funeral = dict(cand(dict(ref='g', name='Great Wakering Funeralcare', lat=51.5, lon=0.7001,
+                             tags={'shop': 'funeral_directors'})), brand='Co-op')
+    shop = dict(cand(dict(ref='s', name='Wakering Co-op', lat=51.5, lon=0.7001, tags={'shop': 'convenience'})), brand='Co-op')
+    namer = Namer([coop_food, funeral, shop, {'name': 'Co-op', 'brand': 'Co-op'}])
+    assert decide(namer, coop_food, funeral, 9.5) is None
+    assert decide(namer, coop_food, shop, 9.5) == 'brand-on-spot'

@@ -33,6 +33,28 @@ def primary(tags):
     return None
 
 
+# Eating, drinking and food shops count as one kind: the register files a pub as a
+# restaurant and a Co-op food store as a retailer.
+FOOD = {'amenity': {'restaurant', 'cafe', 'fast_food', 'pub', 'bar', 'ice_cream', 'food_court', 'biergarten',
+                    'nightclub'},
+        'shop': {'supermarket', 'convenience', 'bakery', 'butcher', 'greengrocer', 'deli', 'confectionery',
+                 'pastry', 'alcohol', 'beverages', 'frozen_food', 'seafood', 'health_food', 'coffee', 'tea', 'wine',
+                 'chocolate', 'cheese', 'farm', 'food'}}
+
+
+def kind(tags):
+    """'food', 'key=value', or None when the tags don't say."""
+    p = primary(tags or {})
+    if not p:
+        return None
+    return 'food' if p[1] in FOOD.get(p[0], ()) else f'{p[0]}={p[1]}'
+
+
+def kind_conflict(a, b):
+    """True when both kinds are known and differ (a Co-op food store and a Co-op funeral home)."""
+    return bool(a and b and a != b)
+
+
 def is_venue(tags):
     p = primary(tags)
     return bool(p) and p[1] not in NOT_VENUE.get(p[0], ())
