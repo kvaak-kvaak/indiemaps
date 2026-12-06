@@ -62,6 +62,8 @@ def links(p):
         out.append(dict(kind='website', url=site))
     for m in p.get('socials', []):
         out.append(m)
+    for u in p.get('menu', []):
+        out.append(dict(kind='menu', url=u))
     t = p['tags']
     for kind, key in (('facebook', 'contact:facebook'), ('instagram', 'contact:instagram')):
         if t.get(key, '').startswith('https://'):

@@ -129,23 +129,43 @@ def test_osm_mirrors_and_refetch_age():
 
 def test_overpass_query_and_response_checks():
     q = osm.overpass_query([51.5, 0.6, 51.6, 0.8])
-    assert '[bbox:51.500000,0.600000,51.600000,0.800000]' in q and 'nwr["amenity"];' in q and 'nwr["shop"];' in q
-    assert '"^(station|halt)$"' in q and 'disused' in q and q.endswith('(._;>;);out meta;')
-    head = b'<?xml version="1.0"?><osm version="0.6"><meta osm_base="2026-12-06T09:59:58Z"/><node id="1"'
-    assert osm.overpass_stamp(head) == '2026-12-06T09:59:58Z'
+    assert '[out:json]' in q and '[bbox:51.500000,0.600000,51.600000,0.800000]' in q and 'nwr["amenity"];' in q
+    assert '"^(station|halt)$"' in q and 'disused' in q and q.endswith('out center meta;')
+    ok = b'{"osm3s": {"timestamp_osm_base": "2026-12-06T09:59:58Z"}, "elements": []}'
+    assert osm.overpass_doc(ok)[1] == '2026-12-06T09:59:58Z'
     with pytest.raises(RuntimeError, match='timed out'):
-        osm.overpass_stamp(b'<remark> runtime error: Query timed out in "query" </remark> osm_base="x"')
-    with pytest.raises(RuntimeError, match='no osm_base'):
-        osm.overpass_stamp(b'<html>Too Many Requests</html>')
+        osm.overpass_doc(b'{"osm3s": {"timestamp_osm_base": "x"}, "remark": "runtime error: Query timed out in query", "elements": []}')
+    page = (b'<html><head><title>OSM3S Response</title></head><body><p>The data included in this document is from '
+            b'www.openstreetmap.org.</p><p><strong style="color:#FF0000">Error</strong>: runtime error: Query run out '
+            b'of memory using about 512 MB of RAM.</p></body></html>')
+    with pytest.raises(RuntimeError, match='out of memory'):
+        osm.overpass_doc(page)
+
+
+def test_overpass_features_use_centres_for_ways():
+    doc = {'elements': [
+        {'type': 'node', 'id': 1, 'lat': 51.53, 'lon': 0.70, 'timestamp': '2025-01-02T00:00:00Z', 'version': 3,
+         'tags': {'amenity': 'cafe', 'name': 'Moonfish'}},
+        {'type': 'way', 'id': 2, 'center': {'lat': 51.54, 'lon': 0.71}, 'timestamp': '2024-05-06T00:00:00Z',
+         'version': 1, 'tags': {'shop': 'bakery', 'name': 'Crumbs'}},
+        {'type': 'way', 'id': 3, 'tags': {'shop': 'bakery', 'name': 'No centre'}}]}
+    feats = list(osm.overpass_features(doc))
+    assert [t for t, _ in feats] == ['node', 'way']
+    rows = [osm.normalize(f) for _, f in feats]
+    assert [r['ref'] for r in rows] == ['osm:n1', 'osm:w2'] and rows[1]['source_date'] == '2024-05-06'
 
 
 def test_osm_fetch_uses_overpass_when_forced(tmp_path, monkeypatch):
     calls = []
 
     def fake_overpass(box, tmp):
-        p = tmp / 'overpass.osm.pbf'
-        p.write_bytes(b'pbf')
-        return p, 'https://overpass-api.de/api/interpreter', '2026-12-06T09:59:58Z', []
+        f = dict(type='Feature', geometry=dict(type='Point', coordinates=[0.7, 51.55]),
+                 properties={'@type': 'way', '@id': 9, '@timestamp': '2025-01-01T00:00:00Z', '@version': 2,
+                             'amenity': 'cafe', 'name': 'Moonfish'})
+        r = osm.normalize(f)
+        r['precision'] = 'building'
+        return [r], dict(extract='overpass', url='https://overpass-api.de/api/interpreter',
+                         replication='2026-12-06T09:59:58Z', elements=1)
 
     def fake_run(cmd):
         calls.append(cmd)

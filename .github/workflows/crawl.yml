@@ -1,0 +1,68 @@
+name: crawl
+
+# Venues' own websites: hours, menu links, socials, liveness. Actions only (D1).
+# Results go to the release crawl-<region>, which the build reads as its 'site' source.
+# Monthly schedule once `builder` is the default branch (D9); until then, push and dispatch.
+on:
+  push:
+    branches: [builder]
+    paths: ['builder/crawl/**', '.github/workflows/crawl.yml']
+  workflow_dispatch:
+    inputs:
+      region:
+        description: Region id (regions/<id>.json)
+        default: southend
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: crawl-${{ inputs.region || 'southend' }}
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      REGION: ${{ inputs.region || 'southend' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Places from the last good build
+        run: |
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow build --branch builder --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          echo "Places from build run $run"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$REGION-build" -D last
+      - name: Last crawl
+        run: |
+          mkdir -p prev
+          gh release download "crawl-$REGION" -R "$GITHUB_REPOSITORY" -D prev -p site.jsonl.gz || echo "No earlier crawl"
+          gh release download "crawl-$REGION" -R "$GITHUB_REPOSITORY" -D prev -p dead.json || true
+      - name: Crawl
+        run: |
+          python -m builder.crawl.run --places last/places.jsonl.gz --previous prev/site.jsonl.gz \
+            --dead prev/dead.json --out out/crawl --budget-min 60
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f out/crawl/summary.json ]; then
+            { echo '### Website crawl'; echo '```'; cat out/crawl/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.REGION }}-crawl
+          path: out/crawl
+          retention-days: 14
+      - name: Publish
+        run: |
+          gh release view "crawl-$REGION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "crawl-$REGION" -R "$GITHUB_REPOSITORY" --prerelease --title "Website crawl: $REGION" \
+              --notes "Hours, menu links, social profiles and liveness from venues' own websites, for the builder's 'site' source. Facts only: no page copy or images."
+          gh release upload "crawl-$REGION" -R "$GITHUB_REPOSITORY" out/crawl/site.jsonl.gz out/crawl/summary.json out/crawl/dead.json --clobber

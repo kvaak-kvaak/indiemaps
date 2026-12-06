@@ -32,6 +32,12 @@ def item(m, as_of):
             return dict(source=src, ref=m['ref'], kind='closed', date=date, weight=0.0)
         conf = float(x.get('confidence') or 0)
         return dict(source=src, ref=m['ref'], kind='listed', date=date, weight=round(0.5 * conf, 3))
+    if src == 'site':
+        if x.get('dead'):
+            return dict(source=src, ref=m['ref'], kind='website_dead', date=date, weight=0.0)
+        if x.get('fetch_ok') and (x.get('name_on_page') or x.get('identity_match')):
+            return dict(source=src, ref=m['ref'], kind='website_live', date=date, weight=0.45)
+        return None
     if src == 'fsa':
         return dict(source=src, ref=m['ref'], kind='registered', date=date,
                     weight=0.6 if age is not None and age <= 1095 else 0.4)

@@ -14,7 +14,7 @@ from builder.common import Grid
 from builder.match import INFO_MIN, Namer, cand, decide, match
 
 PIN_ORDER = {'survey': 0, 'building': 1, 'line': 2, 'brand': 3, 'aggregator': 4}
-FIELD_ORDER = {'osm': 0, 'atp': 1, 'overture': 2}
+FIELD_ORDER = {'osm': 0, 'atp': 1, 'site': 2, 'overture': 3}
 FIELDS = ('name', 'brand', 'brand_wikidata', 'phone', 'website', 'opening_hours', 'housenumber', 'street',
           'postcode', 'city', 'address')
 OSM_DUPLICATE_M = 50
@@ -256,6 +256,26 @@ def build(region, rows, as_of, min_confidence, decisions=()):
                         linked_by_matcher=sum(rules.values()), rules=dict(rules),
                         no_coordinates=sum(1 for r in fsa if r['lat'] is None))
 
+    # Website crawl results attach to the place they were crawled for, else by website.
+    by_site = {}
+    for p in places.values():
+        w = p.fields().get('website')
+        if w:
+            by_site.setdefault(site_key(w['value']), p)
+    attached = collections.Counter()
+    for r in rows.get('site', []):
+        p = next((places[i] for i in r['extra'].get('place_ids') or () if i in places), None)
+        how = 'site-by-id'
+        if p is None:
+            p, how = by_site.get(site_key(r['extra'].get('url'))), 'site-by-website'
+        if p is None:
+            attached['unplaced'] += 1
+            continue
+        p.add(r, how, 0.0)
+        attached[how] += 1
+    if rows.get('site'):
+        stats['site'] = dict(rows=len(rows['site']), **attached)
+
     out = []
     for p in places.values():
         pos = p.position()
@@ -269,12 +289,32 @@ def build(region, rows, as_of, min_confidence, decisions=()):
             member_addresses=sorted({m['address'] for m in p.members if m.get('address')}),
             positions=[dict(ref=m['ref'], source=m['source'], precision=m['precision'], lat=m['lat'], lon=m['lon'])
                        for m in p.pinned()],
+            **site_links(p),
         ))
     for r in closed_osm:
         audit.append(dict(ref=r['ref'], name=r['name'], reason='osm_lifecycle', lifecycle=r['extra']['lifecycle'],
                           lat=r['lat'], lon=r['lon']))
     stats['decisions'] = dict(given=len(decisions), applied=by_decision, not_applied=stale_decisions)
     return out, audit, dict(stats), namer
+
+
+def site_key(url):
+    """A website without scheme, www. or trailing slash, for joining crawl results."""
+    u = (url or '').strip().lower().split('#')[0]
+    for pre in ('https://', 'http://'):
+        u = u[len(pre):] if u.startswith(pre) else u
+    return (u[4:] if u.startswith('www.') else u).rstrip('/')
+
+
+def site_links(p):
+    """Menu links and social profiles the venue's own site publishes."""
+    socials, menu = [], []
+    for m in p.members:
+        if m['source'] != 'site' or not m['extra'].get('fetch_ok') or m['extra'].get('dead'):
+            continue
+        socials += [dict(kind=k, url=u) for k, u in sorted((m['extra'].get('socials') or {}).items())]
+        menu += m['extra'].get('menu') or []
+    return dict(socials=socials, menu=list(dict.fromkeys(menu))[:3]) if socials or menu else {}
 
 
 def place_cand(p):
