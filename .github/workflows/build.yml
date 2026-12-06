@@ -42,7 +42,7 @@ jobs:
       - name: OSM extracts, last good kept for fallback
         uses: actions/cache@v4
         with:
-          path: cache/osm/*.osm.pbf
+          path: cache/osm/*
           key: osm-${{ env.REGION }}-${{ github.run_id }}
           restore-keys: osm-${{ env.REGION }}-
       - name: tippecanoe (pinned, built once)

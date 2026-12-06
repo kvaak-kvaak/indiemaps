@@ -10,7 +10,7 @@ from pathlib import Path
 from shapely.geometry import shape
 
 from builder import categories as C
-from builder.common import UA, actions_only, download, grow, inside, row, write_rows
+from builder.common import UA, actions_only, download, grow, inside, read_rows, row, write_json, write_rows
 
 LICENCE = 'ODbL-1.0'
 FILTERS = ['nwr/' + ','.join(C.POI_KEYS), 'nwr/railway=station,halt'] + [f'nwr/{p}:*' for p in C.LIFECYCLE]
@@ -224,19 +224,31 @@ def fetch(region, cache, out):
     got = geofabrik(region, cache, failed, os.environ.get('OSM_VIA') == 'overpass')
     note, fallback = None, {}
     raw_rows = None
+    saved = Path(cache) / 'osm' / f'overpass-{region.get("id", "region")}.parquet'
+    saved_meta = saved.with_suffix('.json')
     if failed:
         try:
             raw_rows, record = from_overpass(box, tmp)
             extracts = [dict(record, replaces=failed)]
             note = 'Geofabrik unavailable; Overpass used'
+            write_rows(raw_rows, saved)
+            write_json(record, saved_meta)
         except Exception as err:
             stale = {ex: Path(cache) / 'osm' / (ex.replace('/', '_') + '.osm.pbf') for ex in failed}
             missing = [ex for ex, p in stale.items() if not p.exists()]
-            if missing:
+            last_overpass = json.loads(saved_meta.read_text()) if saved.exists() and saved_meta.exists() else None
+            extract_stamp = min((run(STAMP + [str(p)]) for p in stale.values() if p.exists()), default='')
+            if last_overpass and (missing or last_overpass['replication'] > extract_stamp):
+                # The last Overpass answer is newer than the last extract: use it.
+                raw_rows = read_rows(saved)
+                extracts = [dict(last_overpass, url='cache', replaces=failed, fallback=f'{list(failed.values())}; Overpass: {err}')]
+                note = 'download failed; last good Overpass answer used'
+            elif missing:
                 raise RuntimeError(f'OSM: no extract for {missing}; Geofabrik: {list(failed.values())}; Overpass: {err}')
-            got.update({ex: (p, 'cache') for ex, p in stale.items()})
-            fallback = {ex: f'{failed[ex]}; Overpass: {err}' for ex in failed}
-            note = 'download failed; last good extract used'
+            else:
+                got.update({ex: (p, 'cache') for ex, p in stale.items()})
+                fallback = {ex: f'{failed[ex]}; Overpass: {err}' for ex in failed}
+                note = 'download failed; last good extract used'
     if raw_rows is None:
         raw_rows, extracts = from_extracts(got, box, tmp, fallback)
     rows, seen = [], set()

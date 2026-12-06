@@ -195,3 +195,34 @@ def test_overture_categories_recognise_venues_not_trades():
     assert [c for c in trade if is_venue(from_overture(c))] == []
     assert from_overture('african_restaurant')['cuisine'] == 'african'
     assert 'cuisine' not in from_overture('bar_and_grill_restaurant')
+
+
+def test_osm_fallback_prefers_the_newer_saved_overpass_answer(tmp_path, monkeypatch):
+    calls = {'n': 0}
+
+    def good(box, tmp):
+        f = dict(type='Feature', geometry=dict(type='Point', coordinates=[0.7, 51.55]),
+                 properties={'@type': 'node', '@id': 5, '@timestamp': '2025-01-01T00:00:00Z', '@version': 1,
+                             'amenity': 'cafe', 'name': 'Moonfish'})
+        return [osm.normalize(f)], dict(extract='overpass', url='u', replication='2026-12-06T19:07:50Z', elements=1)
+
+    def down(box, tmp):
+        raise RuntimeError('database down')
+
+    def fake_run(cmd):
+        if cmd[1] == 'fileinfo':
+            return '2026-12-04T21:21:30Z'
+        open(cmd[cmd.index('-o') + 1], 'w').close()
+        return ''
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    monkeypatch.setenv('OSM_VIA', 'overpass')
+    monkeypatch.setattr(osm, 'run', fake_run)
+    (tmp_path / 'cache' / 'osm').mkdir(parents=True)
+    (tmp_path / 'cache' / 'osm' / 'x_y.osm.pbf').write_bytes(b'old')
+    region = {'id': 't', 'bbox': [51.5, 0.6, 51.6, 0.8], 'halo_m': 0, 'geofabrik': ['x/y']}
+    monkeypatch.setattr(osm, 'from_overpass', good)
+    osm.fetch(region, tmp_path / 'cache', tmp_path / 'out1')
+    monkeypatch.setattr(osm, 'from_overpass', down)
+    snap = osm.fetch(region, tmp_path / 'cache', tmp_path / 'out2')
+    assert snap['note'] == 'download failed; last good Overpass answer used' and snap['rows'] == 1
+    assert snap['date'] == '2026-12-06' and 'database down' in snap['extracts'][0]['fallback']
