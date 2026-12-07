@@ -68,6 +68,21 @@ def check(case, places):
             return 'not_found', '0 places'
         bad = [p['id'] for p in found if p['position']['source'] != case['pin_source']['source']]
         return ('fail', f'pinned from another source: {bad}') if bad else ('pass', f'{len(found)} places')
+    if 'search' in case:
+        # What the app's search finds: every word of the query starts a word of the place's search words.
+        from builder import package
+        want = fold(case['search']['finds'])
+        records = [package.details(p) for p in places if p['in_region'] and package.browse(p)]
+        index = [(r['name'], package.search_words(r).split()) for r in records]
+        missed = []
+        for q in case['search']['queries']:
+            terms = fold(q).split()
+            hits = [n for n, words in index if all(any(w.startswith(t) for w in words) for t in terms)]
+            if not any(want in fold(n) for n in hits):
+                missed.append(q)
+        if not any(want in fold(n) for n, _ in index):
+            return 'not_found', f'no searchable place named {want!r}'
+        return ('fail', f'not found by {missed}') if missed else ('pass', f"found by all {len(case['search']['queries'])} queries")
     return 'fail', 'unknown check'
 
 

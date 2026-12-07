@@ -53,10 +53,12 @@ southend:
 hackney:
   - id: tako-alias
     why: '"tako", "ta-ko" and "ta ko n16" all find TA-KO.'
-    pending: step 2
+    search: {finds: ta ko, queries: [tako, ta-ko, ta ko n16]}
   - id: kingsland-road-392-418
     why: 392 and 418 Kingsland Road are different places.
-    pending: step 2
+    separate:
+      - {name: '', address: 392 kingsland road}
+      - {name: '', address: 418 kingsland road}
 
 helsinki:
   - id: marski-sokos-torni-citybox

@@ -149,6 +149,16 @@ def details_db(records, path, build_id):
                 enriched_records=sum(bool(r.get('enrichment')) for r in records), **gz(path))
 
 
+def search_words(r):
+    """The words a details record is found by: name, aliases, address, postcode, kind, cuisine, brand,
+    and the name written without spaces ('TA-KO' is found by 'ta ko' and 'tako')."""
+    f, t = r['fields'], r['tags']
+    words = ' '.join(x for x in [r['name'], *r['aliases'], f.get('address', ''), f.get('postcode', ''),
+                                  r['category'].replace('_', ' '), t.get('cuisine', '').replace(';', ' ').replace('_', ' '),
+                                  f.get('brand', '')] if x)
+    return fold(words) + ' ' + fold(r['name']).replace(' ', '')
+
+
 def search_db(records, path, build_id):
     path.unlink(missing_ok=True)
     db = sqlite3.connect(path)
@@ -159,11 +169,7 @@ def search_db(records, path, build_id):
         f = r['fields']
         cur = db.execute('INSERT INTO places VALUES (?,?,?,?,?,?,?)', (r['id'], r['name'], r['category'], r['position']['lat'],
                                                                      r['position']['lng'], f.get('address', ''), f.get('postcode', '')))
-        t = r['tags']
-        words = ' '.join(x for x in [r['name'], *r['aliases'], f.get('address', ''), f.get('postcode', ''),
-                                      r['category'].replace('_', ' '), t.get('cuisine', '').replace(';', ' ').replace('_', ' '),
-                                      f.get('brand', '')] if x)
-        db.execute('INSERT INTO search(docid,words) VALUES (?,?)', (cur.lastrowid, fold(words) + ' ' + fold(r['name']).replace(' ', '')))
+        db.execute('INSERT INTO search(docid,words) VALUES (?,?)', (cur.lastrowid, search_words(r)))
     for k, v in dict(schema='indiemaps-search-v1', build_id=build_id, records=str(len(records))).items():
         db.execute('INSERT INTO metadata VALUES (?,?)', (k, v))
     db.execute("INSERT INTO search(search) VALUES ('optimize')")
