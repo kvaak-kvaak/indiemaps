@@ -1,0 +1,26 @@
+name: areas
+# Region files from ONS boundaries (tools/areas.py). The result is an artifact to review and commit.
+on:
+  push:
+    branches: [builder]
+    paths: ['tools/areas.py', 'regions/areas.yaml', '.github/workflows/areas.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  areas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install --quiet -r requirements.txt
+      - run: python tools/areas.py regions/areas.yaml regions
+      - uses: actions/upload-artifact@v4
+        with:
+          name: regions
+          path: regions/
+          retention-days: 14

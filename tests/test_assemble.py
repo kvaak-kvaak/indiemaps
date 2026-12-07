@@ -222,3 +222,13 @@ def test_an_active_company_at_the_premises_pins_a_place():
     assert by['ovt:m1']['status'] == 'open' and any(e['kind'] == 'company_premises' for e in by['ovt:m1']['evidence'])
     assert by['ovt:m2']['status'] == 'unknown'
     assert by['ovt:b1']['status'] == 'unknown' and stats['ch']['brightquery_only'] == 1
+
+
+def test_area_boundary_decides_membership(tmp_path):
+    import json
+    from builder.common import area_test
+    sq = [[0.70, 51.53], [0.75, 51.53], [0.75, 51.56], [0.70, 51.56], [0.70, 51.53]]
+    (tmp_path / 'a.geojson').write_text(json.dumps(dict(type='Feature', properties={}, geometry=dict(type='Polygon', coordinates=[sq]))))
+    test = area_test(dict(REGION, area='a.geojson'), tmp_path)
+    assert test(51.54, 0.72) and not test(51.54, 0.80) and not test(51.52, 0.72)
+    assert area_test(REGION)(51.54, 0.80)   # no boundary: the box

@@ -195,10 +195,10 @@ Dates: `ROADMAP.md`.
   would only repeat it (D14).
 - **Source:**
   - the free monthly Companies House snapshot (about 470 MB), read on
-    Actions one part at a time;
-  - only active companies in the region's postcode areas are kept
-    (`ch_postcode_areas`: SS for Southend);
-  - cached per snapshot.
+    Actions one part at a time into one national file of active
+    companies, cached per snapshot and shared by every area;
+  - each area keeps the companies in its own postcode districts, taken
+    from the FSA register's rows in and around it.
 - **Measured offline** on build 20's inputs with Fresh's saved September
   extract: 22 places move from search-only to pinned; nothing else
   changes. Answer key, named cases and presence labels are unchanged.

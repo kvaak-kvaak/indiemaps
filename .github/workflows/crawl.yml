@@ -6,27 +6,48 @@ name: crawl
 on:
   push:
     branches: [builder]
-    paths: ['builder/crawl/**', '.github/workflows/crawl.yml']
+    paths: ['builder/crawl/**', 'regions/crawl.yaml', '.github/workflows/crawl.yml']
   workflow_dispatch:
     inputs:
       region:
-        description: Region id (regions/<id>.json)
-        default: southend
+        description: Area ids, space-separated (default regions/build.yaml)
+        default: ''
 
 permissions:
   contents: write
   actions: read
 
 concurrency:
-  group: crawl-${{ inputs.region || 'southend' }}
+  group: crawl-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      areas: ${{ steps.plan.outputs.areas }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet pyyaml
+      - id: plan
+        env:
+          ASKED: ${{ inputs.region }}
+        run: python -m builder.prepare plan --list crawl >> "$GITHUB_OUTPUT"
+
   crawl:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        area: ${{ fromJSON(needs.plan.outputs.areas) }}
     env:
-      REGION: ${{ inputs.region || 'southend' }}
+      REGION: ${{ matrix.area }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -34,9 +55,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - name: Places from the last good build
+      - name: Places from the newest build of this area
         run: |
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow build --branch builder --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$REGION-build&per_page=1" --jq '.artifacts[0].workflow_run.id')
           echo "Places from build run $run"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$REGION-build" -D last
       - name: Last crawl

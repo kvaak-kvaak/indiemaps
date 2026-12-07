@@ -89,7 +89,7 @@ def main():
         entry, pstats = package.export(region, places, out / 'app', rev, a.package)
         write_json(dict(status='new-builder-test', regions=[entry],
                         attribution='OpenStreetMap contributors (ODbL); Overture Maps Foundation (CDLA-Permissive-2.0); '
-                                    'AllThePlaces (CC0); Food Standards Agency (OGL)'), out / 'app' / 'manifest.json')
+                                    'AllThePlaces (CC0); Food Standards Agency (OGL); Companies House (OGL)'), out / 'app' / 'manifest.json')
         s['package'] = pstats
         write_json(s, out / 'report.json')
     print(report.markdown(s, key))

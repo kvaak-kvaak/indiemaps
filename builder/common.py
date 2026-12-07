@@ -84,6 +84,18 @@ def grow(bbox, metres):
     return [s - dlat, w - dlon, n + dlat, e + dlon]
 
 
+def area_test(region, root=None):
+    """(lat, lon) -> bool: inside the region's boundary (regions/areas/<id>.geojson), else its box.
+    Neighbouring areas' boundaries don't overlap, so each place belongs to exactly one area."""
+    if region.get('area'):
+        from shapely.geometry import Point, shape
+        from shapely.prepared import prep
+        root = Path(root) if root else Path(__file__).resolve().parents[1] / 'regions'
+        geom = prep(shape(json.loads((root / region['area']).read_text())['geometry']))
+        return lambda lat, lon: geom.covers(Point(lon, lat))
+    return lambda lat, lon: inside(region['bbox'], lat, lon)
+
+
 def inside(bbox, lat, lon):
     s, w, n, e = bbox
     return lat is not None and lon is not None and s <= lat <= n and w <= lon <= e

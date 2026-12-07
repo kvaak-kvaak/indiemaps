@@ -9,7 +9,7 @@ import re
 
 from builder import evidence
 from builder.categories import vetoed
-from builder.common import addr_key, fold, grow, hav, inside, postcode
+from builder.common import addr_key, area_test, fold, grow, hav, inside, postcode
 from builder import categories as C
 from builder.common import Grid
 from builder.match import INFO_MIN, Namer, cand, decide, match
@@ -304,6 +304,7 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     premises = {}
     if rows.get('ch'):
         premises, stats['ch'] = company_premises(namer, places, rows['ch'])
+    in_area = area_test(region)
     out = []
     for p in places.values():
         pos = p.position()
@@ -313,7 +314,7 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
             ev = dict(ev, status='hidden', hidden_by=hidden[p.id])
         out.append(dict(
             id=p.id, name=p.fields().get('name', {}).get('value'), position=pos,
-            in_region=inside(region['bbox'], pos['lat'], pos['lon']),
+            in_region=in_area(pos['lat'], pos['lon']),
             sources=sorted({m['source'] for m in p.members}), refs=[m['ref'] for m in p.members],
             links=p.links, fields=p.fields(), tags=p.tags(), **ev,
             member_names=sorted({m['name'] for m in p.members if m.get('name')}),

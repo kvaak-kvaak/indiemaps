@@ -1,0 +1,3 @@
+# Areas the crawl workflow visits on a push. An area is added here after its first build has run,
+# because the crawl reads that build's places (ROADMAP step 2).
+areas: [southend]

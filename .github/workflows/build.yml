@@ -1,25 +1,32 @@
 name: build
 # Runs on pushes to the builder branch while it is not the default branch;
 # manual and scheduled runs need it on the default branch (decision D9).
+#   prepare  national downloads once per run: AllThePlaces, Companies House, Geofabrik extracts
+#   area     one job per area in regions/build.yaml: fetch the rest, build, package
+#   publish  one release with every area that passed; the test manifest keeps the last good
+#            entry for any area that was held back
 on:
   push:
     branches: [builder]
     paths: ['builder/**', 'regions/**', 'decisions/**', 'tests/specimens.yaml', 'requirements.txt', '.github/workflows/build.yml']
   workflow_dispatch:
     inputs:
-      region:
-        default: southend
+      areas:
+        description: Area ids, space-separated (default regions/build.yaml)
+        default: ''
 permissions:
   contents: read
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  region:
+  prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      REGION: ${{ inputs.region || 'southend' }}
+    timeout-minutes: 60
+    outputs:
+      areas: ${{ steps.plan.outputs.areas }}
+      atp: ${{ steps.atp.outputs.run }}
+      ch: ${{ steps.ch.outputs.date }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,29 +37,78 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool > /dev/null
           python -m pip install --quiet -r requirements.txt
-          osmium --version | head -1
+      - name: Areas
+        id: plan
+        env:
+          ASKED: ${{ inputs.areas }}
+        run: python -m builder.prepare plan >> "$GITHUB_OUTPUT"
       - name: Newest AllThePlaces run
         id: atp
         run: echo "run=$(python -c 'from builder.sources.atp import latest_run; print(latest_run())')" >> "$GITHUB_OUTPUT"
+      - name: Newest Companies House snapshot
+        id: ch
+        run: echo "date=$(python -c 'from builder.sources.ch import latest; print(latest()[0])' 2>/dev/null || echo unknown)" >> "$GITHUB_OUTPUT"
       - name: National AllThePlaces file, once per run
         uses: actions/cache@v4
         with:
           path: cache/atp/GB-*
           key: atp-v2-GB-${{ steps.atp.outputs.run }}
-      - name: Newest Companies House snapshot
-        id: ch
-        run: echo "date=$(python -c 'from builder.sources.ch import latest; print(latest()[0])' 2>/dev/null || echo unknown)" >> "$GITHUB_OUTPUT"
-      - name: Companies House rows for this region, once per snapshot
+      - name: National Companies House file, once per snapshot
         uses: actions/cache@v4
         with:
-          path: cache/ch/*.parquet
-          key: ch-v1-${{ env.REGION }}-${{ steps.ch.outputs.date }}
+          path: cache/ch/GB-*.parquet
+          key: ch-v2-GB-${{ steps.ch.outputs.date }}
       - name: OSM extracts, last good kept for fallback
         uses: actions/cache@v4
         with:
-          path: cache/osm/*
-          key: osm-${{ env.REGION }}-${{ github.run_id }}
-          restore-keys: osm-${{ env.REGION }}-
+          path: cache/osm/*.osm.pbf
+          key: osm-extracts-${{ github.run_id }}
+          restore-keys: osm-extracts-
+      - name: Download what every area shares
+        env:
+          AREAS: ${{ steps.plan.outputs.areas }}
+        run: python -m builder.prepare fetch --cache cache
+
+  area:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        area: ${{ fromJSON(needs.prepare.outputs.areas) }}
+    env:
+      REGION: ${{ matrix.area }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool > /dev/null
+          python -m pip install --quiet -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/atp/GB-*
+          key: atp-v2-GB-${{ needs.prepare.outputs.atp }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/ch/GB-*.parquet
+          key: ch-v2-GB-${{ needs.prepare.outputs.ch }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/osm/*.osm.pbf
+          key: osm-extracts-${{ github.run_id }}
+          restore-keys: osm-extracts-
+      - name: Overpass answers for this area, last good kept for fallback
+        uses: actions/cache@v4
+        with:
+          path: cache/osm/overpass-${{ matrix.area }}.*
+          key: overpass-${{ matrix.area }}-${{ github.run_id }}
+          restore-keys: overpass-${{ matrix.area }}-
       - name: tippecanoe (pinned, built once)
         uses: actions/cache@v4
         with:
@@ -66,54 +122,59 @@ jobs:
             make -s -C /tmp/tippecanoe-build -j4 > /dev/null
           fi
           echo /tmp/tippecanoe-build >> "$GITHUB_PATH"
-      - name: Network check (Geofabrik)
-        continue-on-error: true
-        run: |
-          getent ahosts download.geofabrik.de | awk '{print $1}' | sort -u
-          for v in 4 6; do curl -$v -sS -o /dev/null -I -w "IPv$v %{http_code} %{remote_ip}\n" --max-time 20 https://download.geofabrik.de/europe/united-kingdom/england/essex-latest.osm.pbf || echo "IPv$v failed"; done
       - name: Fetch, build and package
         env:
           # A commit message containing [overpass] tests the OSM fallback.
           OSM_VIA: ${{ contains(github.event.head_commit.message, '[overpass]') && 'overpass' || '' }}
         run: |
           python -m builder.run --region "$REGION" --fetch --out out --cache cache \
-            --package "https://github.com/${{ github.repository }}/releases/download/build-$REGION-${{ github.run_number }}/"
+            --package "https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/"
       - name: Report
         if: always()
         run: |
           [ -f out/report.md ] && cat out/report.md >> "$GITHUB_STEP_SUMMARY" || echo "No report written." >> "$GITHUB_STEP_SUMMARY"
           [ -f out/inputs/snapshots.json ] && cat out/inputs/snapshots.json || true
+      - name: Mark as passed
+        run: touch out/PASSED
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ env.REGION }}-build
+          name: ${{ matrix.area }}-build
           path: out/
           retention-days: 14
 
-  # One immutable release per build; then the test manifest moves to it in one step.
-  # Runs only when the build and its named cases passed.
+  # One immutable release per run with every area that passed; then the test manifest moves to it
+  # in one step. An area that was held back keeps its last good entry.
   publish:
-    needs: region
+    needs: [prepare, area]
+    if: always() && needs.prepare.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
-      REGION: ${{ inputs.region || 'southend' }}
       GH_TOKEN: ${{ github.token }}
+      TAG: build-${{ github.run_number }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ env.REGION }}-build
-          path: out
+          pattern: '*-build'
+          path: built
+      - name: Previous test manifest
+        run: gh release download test-manifest -R "${{ github.repository }}" -p manifest.json -D prev || echo "No earlier manifest"
+      - name: Merge
+        run: python -m builder.prepare publish --built built --previous prev/manifest.json --out release --tag "$TAG"
       - name: Release the app files
         run: |
-          TAG="build-$REGION-${{ github.run_number }}"
+          [ -n "$(ls release/files)" ] || { echo "No area passed; nothing published."; exit 1; }
           gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
-            --title "$REGION build ${{ github.run_number }} (new builder test)" --notes-file out/report.md \
-            out/app/*.pmtiles out/app/*.db.gz out/report.md out/report.json out/positions-review.geojson out/positions-review.csv
+            --title "Build ${{ github.run_number }} (new builder test)" --notes-file release/notes.md release/files/*
       - name: Move the test manifest
         run: |
           gh release view test-manifest -R "${{ github.repository }}" > /dev/null 2>&1 || \
             gh release create test-manifest -R "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
               --title "Test manifest (new builder)" --notes "Kartat test channel. Points at the newest passing build-* release."
-          gh release upload test-manifest -R "${{ github.repository }}" out/app/manifest.json --clobber
+          gh release upload test-manifest -R "${{ github.repository }}" release/manifest.json --clobber

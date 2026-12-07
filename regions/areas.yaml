@@ -1,0 +1,16 @@
+# Build areas: one per local authority (ROADMAP step 2). tools/areas.py turns this into
+# regions/<id>.json and regions/areas/<id>.geojson from ONS boundaries, on Actions.
+# Hand-set fields in an existing regions/<id>.json (locality_words, overture_min_confidence) are kept.
+boundaries: https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Local_Authority_Districts_December_2024_Boundaries_UK_BFE/FeatureServer/0
+ids:                     # ONS code -> region id, where the id predates this file
+  E06000033: southend
+groups:
+  - name: Greater London
+    geofabrik: [europe/united-kingdom/england/greater-london]
+    codes: E09%           # the 32 boroughs and the City
+    locality_words: [london]
+  - name: Essex
+    geofabrik: [europe/united-kingdom/england/essex]
+    codes: [E06000033, E06000034, E07000066, E07000067, E07000068, E07000069, E07000070, E07000071,
+            E07000072, E07000073, E07000074, E07000075, E07000076, E07000077]
+    locality_words: [essex]
