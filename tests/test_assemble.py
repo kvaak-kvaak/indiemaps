@@ -178,3 +178,14 @@ def test_fresh_overture_contributor_policy():
     assert by_id['ovt:meta']['status'] == 'open' and by_id['ovt:meta']['evidence'][0]['kind'] == 'listed_exceptional'
     assert by_id['ovt:bq']['status'] == 'unknown'  # BrightQuery isn't Meta: high confidence alone doesn't pin it
     assert stats['overture']['contributors_dropped'] == {'overture_foursquare': 1, 'overture_microsoft_uk': 1}
+
+
+def test_osm_alone_pins_only_when_touched_in_six_months():
+    r = rows()
+    r['osm'] += [osm('osm:n61', 'Fresh Paint Gallery', 51.59, 0.80, shop='art'),
+                 osm('osm:n62', 'Old Paint Gallery', 51.595, 0.81, shop='art')]
+    r['osm'][-2]['source_date'] = '2026-10-01'
+    r['osm'][-1]['source_date'] = '2025-09-01'
+    places, *_ = assemble.build(REGION, r, AS_OF, 0.77)
+    by_id = {p['id']: p for p in places}
+    assert by_id['osm:n61']['status'] == 'open' and by_id['osm:n62']['status'] == 'unknown'

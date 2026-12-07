@@ -6,6 +6,7 @@ presence labels before the map filter uses them (step 1 report).
 import datetime
 
 CLOSED_STATUS = {'closed', 'permanently_closed'}
+OSM_TOUCHED_DAYS = 183
 # Doubts that keep a place off the map (search only) unless a survey or the brand's own list says it's there.
 CAPS = {'register_delisted', 'website_says_closed', 'brand_unlisted'}
 
@@ -23,8 +24,10 @@ def item(m, as_of):
     if src == 'osm':
         if x.get('check_date') and (age_days(x['check_date'], as_of) or 9999) <= 730:
             return dict(source=src, ref=m['ref'], kind='surveyed', date=x['check_date'], weight=0.85)
-        return dict(source=src, ref=m['ref'], kind='mapped', date=date,
-                    weight=0.6 if age is not None and age <= 730 else 0.35)
+        # The user's Fresh rule (7 Dec): OSM alone pins a place only if the feature was touched in the
+        # last 6 months. Older edits still count, enough with any other evidence but not alone.
+        weight = 0.35 if age is None or age > 730 else 0.6 if age <= OSM_TOUCHED_DAYS else 0.45
+        return dict(source=src, ref=m['ref'], kind='mapped', date=date, weight=weight)
     if src == 'atp':
         return dict(source=src, ref=m['ref'], kind='listed_by_brand', date=date,
                     weight=0.9 if age is not None and age <= 60 else 0.6)

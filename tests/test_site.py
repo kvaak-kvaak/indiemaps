@@ -139,6 +139,7 @@ def test_a_chain_listing_the_brand_does_not_list_here_is_search_only():
     r['overture'][-1]['website'] = 'https://www.frankieandbennys.com/restaurants/'
     r['osm'].append(osm('osm:n99', 'New Look', 51.575, 0.67, shop='clothes'))
     r['osm'][-1]['website'] = 'https://www.newlook.com/uk'
+    r['osm'][-1]['source_date'] = '2026-11-01'  # touched recently, so OSM alone pins it
     r['site'] = [site_row('https://www.frankieandbennys.com/restaurants/', 'ovt:fb')]
     hosts = {'frankieandbennys.com': dict(brand="Frankie & Benny's", national=120, here=0),
              'newlook.com': dict(brand='New Look', national=19, here=0)}

@@ -157,3 +157,12 @@ Dates: `ROADMAP.md`.
   - pinned 2,408 → 2,391, of which 294 are pinned by the Meta rule;
   - search-only 2,174 → 1,267;
   - answer key and named cases unchanged.
+
+**D13 (7 Dec 2026). OSM alone pins a place only if touched in the last 6 months.**
+- This is the user's Fresh rule, `user_keep_osm_touched_under_six_months`,
+  confirmed on 7 Dec. "Touched" means the feature's last edit.
+- An older OSM edit (up to 2 years) still counts together with any other
+  evidence: a register, a chain list, a listing or the venue's own site.
+- Southend, offline on build 18's inputs: pinned 2,407 → 2,210, with 197
+  OSM-only places now search-only. Answer key and named cases unchanged;
+  presence labels 97 → 96 pinned.
