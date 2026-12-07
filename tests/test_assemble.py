@@ -189,3 +189,11 @@ def test_osm_alone_pins_only_when_touched_in_six_months():
     places, *_ = assemble.build(REGION, r, AS_OF, 0.77)
     by_id = {p['id']: p for p in places}
     assert by_id['osm:n61']['status'] == 'open' and by_id['osm:n62']['status'] == 'unknown'
+
+
+def test_brightquery_confidence_is_ignored():
+    from builder import evidence
+    m = dict(source='overture', ref='ovt:b', source_date='2026-11-19', extra={'datasets': ['BrightQuery', 'Overture']})
+    for conf in (0.5, 0.999):
+        m['extra']['confidence'] = conf
+        assert evidence.item(m, AS_OF)['weight'] == evidence.BRIGHTQUERY_WEIGHT

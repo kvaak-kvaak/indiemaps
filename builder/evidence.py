@@ -7,6 +7,7 @@ import datetime
 
 CLOSED_STATUS = {'closed', 'permanently_closed'}
 OSM_TOUCHED_DAYS = 183
+BRIGHTQUERY_WEIGHT = 0.0
 # Doubts that keep a place off the map (search only) unless a survey or the brand's own list says it's there.
 CAPS = {'register_delisted', 'website_says_closed', 'brand_unlisted'}
 
@@ -39,6 +40,11 @@ def item(m, as_of):
         if meta_exceptional(x):
             # Fresh's 'exceptional source confidence': a Meta listing above 0.99 goes on the map by itself.
             return dict(source=src, ref=m['ref'], kind='listed_exceptional', date=date, weight=0.6)
+        if contributors(x) == {'brightquery'}:
+            # The user's check (7 Dec, DECISIONS D14): some valid, some not, and the confidence shows no
+            # pattern. So it counts for nothing: such a place is pinned only if other evidence would pin it
+            # anyway, and otherwise stays searchable so the valid ones can still be found.
+            return dict(source=src, ref=m['ref'], kind='listed', date=date, weight=BRIGHTQUERY_WEIGHT)
         return dict(source=src, ref=m['ref'], kind='listed', date=date, weight=round(0.5 * conf, 3))
     if src == 'site':
         if x.get('dead') or x.get('page_state') == 'parked':
@@ -60,6 +66,11 @@ def item(m, as_of):
         return dict(source=src, ref=m['ref'], kind='registered', date=date,
                     weight=0.6 if age is not None and age <= 1095 else 0.4)
     return None
+
+
+def contributors(x):
+    """The companies Overture took a listing from, without Overture itself."""
+    return {str(d).lower() for d in x.get('datasets') or []} - {'overture'}
 
 
 def meta_exceptional(x):

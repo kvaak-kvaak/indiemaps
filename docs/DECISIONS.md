@@ -166,3 +166,17 @@ Dates: `ROADMAP.md`.
 - Southend, offline on build 18's inputs: pinned 2,407 → 2,210, with 197
   OSM-only places now search-only. Answer key and named cases unchanged;
   presence labels 97 → 96 pinned.
+
+**D14 (7 Dec 2026). BrightQuery counts for nothing.**
+- The user checked Southend's BrightQuery-only listings: "some are valid,
+  some not, the confidence score doesn't matter, there is no pattern".
+- A listing Overture took only from BrightQuery adds no weight, whatever
+  its confidence. Such a place is pinned only if other evidence would pin
+  it anyway: a register, a chain list, OSM touched in 6 months, or the
+  user's confirmation.
+- Otherwise it stays searchable, so the valid ones can still be found.
+- Southend, offline on build 19's inputs: pinned 2,210 → 2,061.
+  - 109 BrightQuery listings backed only by their own website.
+  - 40 also backed only by an older OSM edit or an old register entry.
+
+  Answer key, named cases and presence labels are unchanged.
