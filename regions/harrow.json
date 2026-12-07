@@ -1,0 +1,30 @@
+{
+  "id": "harrow",
+  "name": "Harrow",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000015",
+  "bbox": [
+    51.55308,
+    -0.40399,
+    51.64054,
+    -0.26712
+  ],
+  "area": "areas/harrow.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Harrow",
+    "Barnet",
+    "Brent",
+    "Ealing",
+    "Hillingdon"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "harrow",
+    "london"
+  ]
+}

@@ -1,3 +1,4 @@
-# Areas the build and crawl workflows run on each push to `builder`. Add areas as their step comes up
+# Areas the build workflow runs on each push to `builder`. Add areas as their step comes up
 # (ROADMAP). Each needs regions/<id>.json (tools/areas.py writes them).
-areas: [southend]
+# Step 2 starts with Southend's two neighbours and two dense London boroughs.
+areas: [southend, rochford, castle-point, hackney, westminster]

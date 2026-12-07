@@ -16,8 +16,6 @@ import sys
 import traceback
 from pathlib import Path
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[1]
 REGIONS = ROOT / 'regions'
 REPORT_FILES = ('report.md', 'report.json', 'positions-review.csv', 'positions-review.geojson')
@@ -25,6 +23,7 @@ REPORT_FILES = ('report.md', 'report.json', 'positions-review.csv', 'positions-r
 
 def plan(which='build'):
     """Areas from regions/build.yaml or regions/crawl.yaml, unless named in $ASKED."""
+    import yaml
     asked = (os.environ.get('ASKED') or '').split()
     areas = asked or yaml.safe_load((REGIONS / f'{which}.yaml').read_text())['areas']
     missing = [a for a in areas if not (REGIONS / f'{a}.json').exists()]

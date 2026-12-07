@@ -1,0 +1,32 @@
+{
+  "id": "bromley",
+  "name": "Bromley",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000006",
+  "bbox": [
+    51.28935,
+    -0.0811,
+    51.44432,
+    0.16237
+  ],
+  "area": "areas/bromley.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Bromley",
+    "Bexley",
+    "Croydon",
+    "Greenwich",
+    "Lambeth",
+    "Lewisham",
+    "Southwark"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "bromley",
+    "london"
+  ]
+}

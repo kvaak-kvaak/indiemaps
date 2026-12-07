@@ -1,0 +1,33 @@
+{
+  "id": "chelmsford",
+  "name": "Chelmsford",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000070",
+  "bbox": [
+    51.61667,
+    0.33219,
+    51.85748,
+    0.64883
+  ],
+  "area": "areas/chelmsford.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Chelmsford",
+    "Basildon",
+    "Braintree",
+    "Brentwood",
+    "Epping Forest",
+    "Maldon",
+    "Rochford",
+    "Uttlesford"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "chelmsford",
+    "essex"
+  ]
+}

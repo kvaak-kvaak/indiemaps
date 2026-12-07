@@ -1,0 +1,33 @@
+{
+  "id": "brent",
+  "name": "Brent",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000005",
+  "bbox": [
+    51.52763,
+    -0.33554,
+    51.60036,
+    -0.19145
+  ],
+  "area": "areas/brent.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Brent",
+    "Barnet",
+    "Camden",
+    "Ealing",
+    "Hammersmith and Fulham",
+    "Harrow",
+    "Kensington and Chelsea",
+    "Westminster"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "brent",
+    "london"
+  ]
+}

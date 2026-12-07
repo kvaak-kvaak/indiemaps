@@ -1,0 +1,30 @@
+{
+  "id": "braintree",
+  "name": "Braintree",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000067",
+  "bbox": [
+    51.75041,
+    0.37962,
+    52.08703,
+    0.78228
+  ],
+  "area": "areas/braintree.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Braintree",
+    "Chelmsford",
+    "Colchester",
+    "Maldon",
+    "Uttlesford"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "braintree",
+    "essex"
+  ]
+}

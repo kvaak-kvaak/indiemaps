@@ -1,0 +1,32 @@
+{
+  "id": "hackney",
+  "name": "Hackney",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000012",
+  "bbox": [
+    51.51982,
+    -0.10449,
+    51.57779,
+    -0.01649
+  ],
+  "area": "areas/hackney.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Hackney",
+    "City of London Corporation",
+    "Haringey",
+    "Islington",
+    "Newham",
+    "Tower Hamlets",
+    "Waltham Forest"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "hackney",
+    "london"
+  ]
+}

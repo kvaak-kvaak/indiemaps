@@ -1,0 +1,31 @@
+{
+  "id": "barnet",
+  "name": "Barnet",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000003",
+  "bbox": [
+    51.55518,
+    -0.30557,
+    51.67016,
+    -0.12911
+  ],
+  "area": "areas/barnet.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Barnet",
+    "Brent",
+    "Camden",
+    "Enfield",
+    "Haringey",
+    "Harrow"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "barnet",
+    "london"
+  ]
+}

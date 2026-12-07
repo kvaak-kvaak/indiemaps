@@ -1,0 +1,31 @@
+{
+  "id": "kensington-and-chelsea",
+  "name": "Kensington and Chelsea",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000020",
+  "bbox": [
+    51.47723,
+    -0.22871,
+    51.53031,
+    -0.1498
+  ],
+  "area": "areas/kensington-and-chelsea.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Kensington and Chelsea",
+    "Brent",
+    "Hammersmith and Fulham",
+    "Wandsworth",
+    "Westminster"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "chelsea",
+    "kensington",
+    "london"
+  ]
+}

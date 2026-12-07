@@ -1,0 +1,29 @@
+{
+  "id": "sutton",
+  "name": "Sutton",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000029",
+  "bbox": [
+    51.32147,
+    -0.24538,
+    51.39341,
+    -0.11685
+  ],
+  "area": "areas/sutton.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Sutton",
+    "Croydon",
+    "Kingston-Upon-Thames",
+    "Merton"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "london",
+    "sutton"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "hillingdon",
+  "name": "Hillingdon",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000017",
+  "bbox": [
+    51.45328,
+    -0.51031,
+    51.63177,
+    -0.37593
+  ],
+  "area": "areas/hillingdon.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Hillingdon",
+    "Ealing",
+    "Harrow",
+    "Hounslow"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "hillingdon",
+    "london"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "tendring",
+  "name": "Tendring",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000076",
+  "bbox": [
+    51.76753,
+    0.93115,
+    51.95965,
+    1.29673
+  ],
+  "area": "areas/tendring.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Tendring",
+    "Colchester"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "essex",
+    "tendring"
+  ]
+}

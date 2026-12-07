@@ -1,0 +1,32 @@
+{
+  "id": "newham",
+  "name": "Newham",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000025",
+  "bbox": [
+    51.49601,
+    -0.02127,
+    51.56401,
+    0.09981
+  ],
+  "area": "areas/newham.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Newham",
+    "Barking and Dagenham",
+    "Greenwich",
+    "Hackney",
+    "Redbridge",
+    "Tower Hamlets",
+    "Waltham Forest"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "london",
+    "newham"
+  ]
+}

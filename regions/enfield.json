@@ -1,0 +1,30 @@
+{
+  "id": "enfield",
+  "name": "Enfield",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000010",
+  "bbox": [
+    51.60565,
+    -0.18588,
+    51.69186,
+    -0.00891
+  ],
+  "area": "areas/enfield.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Enfield",
+    "Barnet",
+    "Epping Forest",
+    "Haringey",
+    "Waltham Forest"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "enfield",
+    "london"
+  ]
+}

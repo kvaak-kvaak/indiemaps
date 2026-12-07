@@ -1,0 +1,32 @@
+{
+  "id": "havering",
+  "name": "Havering",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000016",
+  "bbox": [
+    51.48415,
+    0.13819,
+    51.63173,
+    0.33402
+  ],
+  "area": "areas/havering.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Havering",
+    "Barking and Dagenham",
+    "Bexley",
+    "Brentwood",
+    "Epping Forest",
+    "Redbridge",
+    "Thurrock"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "havering",
+    "london"
+  ]
+}

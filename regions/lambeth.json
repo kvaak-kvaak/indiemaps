@@ -1,0 +1,34 @@
+{
+  "id": "lambeth",
+  "name": "Lambeth",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000022",
+  "bbox": [
+    51.41099,
+    -0.1512,
+    51.50987,
+    -0.0783
+  ],
+  "area": "areas/lambeth.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Lambeth",
+    "Bromley",
+    "Camden",
+    "City of London Corporation",
+    "Croydon",
+    "Merton",
+    "Southwark",
+    "Wandsworth",
+    "Westminster"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "lambeth",
+    "london"
+  ]
+}

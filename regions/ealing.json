@@ -1,0 +1,31 @@
+{
+  "id": "ealing",
+  "name": "Ealing",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000009",
+  "bbox": [
+    51.49048,
+    -0.41958,
+    51.55965,
+    -0.24513
+  ],
+  "area": "areas/ealing.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Ealing",
+    "Brent",
+    "Hammersmith and Fulham",
+    "Harrow",
+    "Hillingdon",
+    "Hounslow"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "ealing",
+    "london"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "city-of-london",
+  "name": "City of London",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000001",
+  "bbox": [
+    51.50688,
+    -0.1138,
+    51.52331,
+    -0.07273
+  ],
+  "area": "areas/city-of-london.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "City of London Corporation",
+    "Camden",
+    "Hackney",
+    "Islington",
+    "Lambeth",
+    "Southwark",
+    "Tower Hamlets",
+    "Westminster"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "city",
+    "london"
+  ]
+}

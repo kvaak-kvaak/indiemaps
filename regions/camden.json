@@ -1,0 +1,34 @@
+{
+  "id": "camden",
+  "name": "Camden",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000007",
+  "bbox": [
+    51.51265,
+    -0.21348,
+    51.57296,
+    -0.10528
+  ],
+  "area": "areas/camden.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Camden",
+    "Barnet",
+    "Brent",
+    "City of London Corporation",
+    "Haringey",
+    "Islington",
+    "Lambeth",
+    "Southwark",
+    "Westminster"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "camden",
+    "london"
+  ]
+}

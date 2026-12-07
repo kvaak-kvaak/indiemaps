@@ -1,0 +1,32 @@
+{
+  "id": "kingston-upon-thames",
+  "name": "Kingston upon Thames",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000021",
+  "bbox": [
+    51.32628,
+    -0.33072,
+    51.43729,
+    -0.23874
+  ],
+  "area": "areas/kingston-upon-thames.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Kingston-Upon-Thames",
+    "Merton",
+    "Richmond-Upon-Thames",
+    "Sutton",
+    "Wandsworth"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "kingston",
+    "london",
+    "thames",
+    "upon"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "waltham-forest",
+  "name": "Waltham Forest",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000031",
+  "bbox": [
+    51.54991,
+    -0.06223,
+    51.64651,
+    0.02572
+  ],
+  "area": "areas/waltham-forest.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Waltham Forest",
+    "Enfield",
+    "Epping Forest",
+    "Hackney",
+    "Haringey",
+    "Newham",
+    "Redbridge"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "forest",
+    "london",
+    "waltham"
+  ]
+}

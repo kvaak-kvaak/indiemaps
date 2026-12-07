@@ -1,0 +1,31 @@
+{
+  "id": "bexley",
+  "name": "Bexley",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000004",
+  "bbox": [
+    51.40843,
+    0.07466,
+    51.51575,
+    0.22371
+  ],
+  "area": "areas/bexley.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Bexley",
+    "Barking and Dagenham",
+    "Bromley",
+    "Greenwich",
+    "Havering",
+    "Thurrock"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "bexley",
+    "london"
+  ]
+}

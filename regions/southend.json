@@ -3,13 +3,48 @@
   "name": "Southend-on-Sea",
   "country": "GB",
   "tz": "Europe/London",
-  "bbox": [51.505, 0.615, 51.575, 0.825],
+  "ons_code": "E06000033",
+  "bbox": [
+    51.50446,
+    0.62296,
+    51.5768,
+    0.84893
+  ],
+  "area": "areas/southend.geojson",
   "halo_m": 500,
-  "geofabrik": ["europe/united-kingdom/england/essex"],
-  "fsa_authorities": ["Southend-On-Sea", "Rochford", "Castle Point"],
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Southend-On-Sea",
+    "Castle Point",
+    "Rochford"
+  ],
   "overture_min_confidence": 0.77,
-  "locality_words": ["southend", "southend-on-sea", "leigh", "leigh-on-sea", "westcliff", "westcliff-on-sea",
-                     "on", "sea", "essex", "shoeburyness", "shoebury", "thorpe", "bay", "southchurch",
-                     "prittlewell", "eastwood", "hadleigh", "benfleet", "rochford", "rayleigh", "canvey",
-                     "island", "hockley", "chalkwell"]
+  "locality_words": [
+    "southend",
+    "southend-on-sea",
+    "leigh",
+    "leigh-on-sea",
+    "westcliff",
+    "westcliff-on-sea",
+    "on",
+    "sea",
+    "essex",
+    "shoeburyness",
+    "shoebury",
+    "thorpe",
+    "bay",
+    "southchurch",
+    "prittlewell",
+    "eastwood",
+    "hadleigh",
+    "benfleet",
+    "rochford",
+    "rayleigh",
+    "canvey",
+    "island",
+    "hockley",
+    "chalkwell"
+  ]
 }

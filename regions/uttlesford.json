@@ -1,0 +1,29 @@
+{
+  "id": "uttlesford",
+  "name": "Uttlesford",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000077",
+  "bbox": [
+    51.76731,
+    0.06815,
+    52.09266,
+    0.51929
+  ],
+  "area": "areas/uttlesford.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Uttlesford",
+    "Braintree",
+    "Chelmsford",
+    "Epping Forest"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "essex",
+    "uttlesford"
+  ]
+}

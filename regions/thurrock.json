@@ -1,0 +1,31 @@
+{
+  "id": "thurrock",
+  "name": "Thurrock",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E06000034",
+  "bbox": [
+    51.44826,
+    0.21034,
+    51.56783,
+    0.55166
+  ],
+  "area": "areas/thurrock.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Thurrock",
+    "Basildon",
+    "Bexley",
+    "Brentwood",
+    "Castle Point",
+    "Havering"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "essex",
+    "thurrock"
+  ]
+}

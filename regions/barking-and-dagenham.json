@@ -1,0 +1,32 @@
+{
+  "id": "barking-and-dagenham",
+  "name": "Barking and Dagenham",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000002",
+  "bbox": [
+    51.50878,
+    0.06668,
+    51.59942,
+    0.19022
+  ],
+  "area": "areas/barking-and-dagenham.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Barking and Dagenham",
+    "Bexley",
+    "Greenwich",
+    "Havering",
+    "Newham",
+    "Redbridge"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "barking",
+    "dagenham",
+    "london"
+  ]
+}

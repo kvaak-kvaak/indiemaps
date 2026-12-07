@@ -1,0 +1,31 @@
+{
+  "id": "rochford",
+  "name": "Rochford",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000075",
+  "bbox": [
+    51.50916,
+    0.54904,
+    51.65824,
+    1.0839
+  ],
+  "area": "areas/rochford.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Rochford",
+    "Basildon",
+    "Castle Point",
+    "Chelmsford",
+    "Maldon",
+    "Southend-On-Sea"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "essex",
+    "rochford"
+  ]
+}

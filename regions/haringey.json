@@ -1,0 +1,32 @@
+{
+  "id": "haringey",
+  "name": "Haringey",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000014",
+  "bbox": [
+    51.56463,
+    -0.17122,
+    51.6112,
+    -0.04139
+  ],
+  "area": "areas/haringey.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Haringey",
+    "Barnet",
+    "Camden",
+    "Enfield",
+    "Hackney",
+    "Islington",
+    "Waltham Forest"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "haringey",
+    "london"
+  ]
+}

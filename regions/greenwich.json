@@ -1,0 +1,32 @@
+{
+  "id": "greenwich",
+  "name": "Greenwich",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000011",
+  "bbox": [
+    51.42369,
+    -0.02637,
+    51.51356,
+    0.12417
+  ],
+  "area": "areas/greenwich.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Greenwich",
+    "Barking and Dagenham",
+    "Bexley",
+    "Bromley",
+    "Lewisham",
+    "Newham",
+    "Tower Hamlets"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "greenwich",
+    "london"
+  ]
+}

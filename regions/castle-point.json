@@ -1,0 +1,31 @@
+{
+  "id": "castle-point",
+  "name": "Castle Point",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000069",
+  "bbox": [
+    51.50064,
+    0.51577,
+    51.58826,
+    0.70413
+  ],
+  "area": "areas/castle-point.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Castle Point",
+    "Basildon",
+    "Rochford",
+    "Southend-On-Sea",
+    "Thurrock"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "castle",
+    "essex",
+    "point"
+  ]
+}

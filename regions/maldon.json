@@ -1,0 +1,30 @@
+{
+  "id": "maldon",
+  "name": "Maldon",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000074",
+  "bbox": [
+    51.61845,
+    0.58911,
+    51.82913,
+    0.98221
+  ],
+  "area": "areas/maldon.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Maldon",
+    "Braintree",
+    "Chelmsford",
+    "Colchester",
+    "Rochford"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "essex",
+    "maldon"
+  ]
+}

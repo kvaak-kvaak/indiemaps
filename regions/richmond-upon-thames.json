@@ -1,0 +1,33 @@
+{
+  "id": "richmond-upon-thames",
+  "name": "Richmond upon Thames",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000027",
+  "bbox": [
+    51.39142,
+    -0.39292,
+    51.48967,
+    -0.22174
+  ],
+  "area": "areas/richmond-upon-thames.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Richmond-Upon-Thames",
+    "Hammersmith and Fulham",
+    "Hounslow",
+    "Kingston-Upon-Thames",
+    "Merton",
+    "Wandsworth"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "london",
+    "richmond",
+    "thames",
+    "upon"
+  ]
+}

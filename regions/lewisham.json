@@ -1,0 +1,30 @@
+{
+  "id": "lewisham",
+  "name": "Lewisham",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000023",
+  "bbox": [
+    51.41352,
+    -0.0751,
+    51.49352,
+    0.03905
+  ],
+  "area": "areas/lewisham.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Lewisham",
+    "Bromley",
+    "Greenwich",
+    "Southwark",
+    "Tower Hamlets"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "lewisham",
+    "london"
+  ]
+}

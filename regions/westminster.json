@@ -1,0 +1,33 @@
+{
+  "id": "westminster",
+  "name": "Westminster",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000033",
+  "bbox": [
+    51.48381,
+    -0.21606,
+    51.53981,
+    -0.11107
+  ],
+  "area": "areas/westminster.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Westminster",
+    "Brent",
+    "Camden",
+    "City of London Corporation",
+    "Kensington and Chelsea",
+    "Lambeth",
+    "Southwark",
+    "Wandsworth"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "london",
+    "westminster"
+  ]
+}

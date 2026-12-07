@@ -1,0 +1,27 @@
+{
+  "id": "harlow",
+  "name": "Harlow",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000073",
+  "bbox": [
+    51.73468,
+    0.05407,
+    51.79723,
+    0.16801
+  ],
+  "area": "areas/harlow.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Harlow",
+    "Epping Forest"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "essex",
+    "harlow"
+  ]
+}

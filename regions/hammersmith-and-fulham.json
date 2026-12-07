@@ -1,0 +1,33 @@
+{
+  "id": "hammersmith-and-fulham",
+  "name": "Hammersmith and Fulham",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000013",
+  "bbox": [
+    51.46392,
+    -0.25505,
+    51.53272,
+    -0.17758
+  ],
+  "area": "areas/hammersmith-and-fulham.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Hammersmith and Fulham",
+    "Brent",
+    "Ealing",
+    "Hounslow",
+    "Kensington and Chelsea",
+    "Richmond-Upon-Thames",
+    "Wandsworth"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "fulham",
+    "hammersmith",
+    "london"
+  ]
+}

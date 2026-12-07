@@ -50,7 +50,7 @@ southend:
     why: Three records named Halfway House; the handoff case needs re-reading before it can be pinned.
     pending: step 1 report (needs the case details)
 
-london:
+hackney:
   - id: tako-alias
     why: '"tako", "ta-ko" and "ta ko n16" all find TA-KO.'
     pending: step 2

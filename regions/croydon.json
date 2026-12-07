@@ -1,0 +1,31 @@
+{
+  "id": "croydon",
+  "name": "Croydon",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000008",
+  "bbox": [
+    51.28679,
+    -0.16188,
+    51.42324,
+    0.0033
+  ],
+  "area": "areas/croydon.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Croydon",
+    "Bromley",
+    "Lambeth",
+    "Merton",
+    "Southwark",
+    "Sutton"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "croydon",
+    "london"
+  ]
+}

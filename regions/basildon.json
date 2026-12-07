@@ -1,0 +1,31 @@
+{
+  "id": "basildon",
+  "name": "Basildon",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000066",
+  "bbox": [
+    51.52982,
+    0.37513,
+    51.65124,
+    0.5688
+  ],
+  "area": "areas/basildon.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Basildon",
+    "Brentwood",
+    "Castle Point",
+    "Chelmsford",
+    "Rochford",
+    "Thurrock"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "basildon",
+    "essex"
+  ]
+}

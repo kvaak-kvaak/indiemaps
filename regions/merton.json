@@ -1,0 +1,32 @@
+{
+  "id": "merton",
+  "name": "Merton",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000024",
+  "bbox": [
+    51.38018,
+    -0.25422,
+    51.44146,
+    -0.12415
+  ],
+  "area": "areas/merton.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Merton",
+    "Croydon",
+    "Kingston-Upon-Thames",
+    "Lambeth",
+    "Richmond-Upon-Thames",
+    "Sutton",
+    "Wandsworth"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "london",
+    "merton"
+  ]
+}

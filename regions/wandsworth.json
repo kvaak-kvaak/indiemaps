@@ -1,0 +1,33 @@
+{
+  "id": "wandsworth",
+  "name": "Wandsworth",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000032",
+  "bbox": [
+    51.41775,
+    -0.25911,
+    51.48589,
+    -0.1263
+  ],
+  "area": "areas/wandsworth.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Wandsworth",
+    "Hammersmith and Fulham",
+    "Kensington and Chelsea",
+    "Kingston-Upon-Thames",
+    "Lambeth",
+    "Merton",
+    "Richmond-Upon-Thames",
+    "Westminster"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "london",
+    "wandsworth"
+  ]
+}

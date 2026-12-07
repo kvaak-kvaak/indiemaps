@@ -1,0 +1,34 @@
+{
+  "id": "southwark",
+  "name": "Southwark",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000028",
+  "bbox": [
+    51.4206,
+    -0.11146,
+    51.5099,
+    -0.02936
+  ],
+  "area": "areas/southwark.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Southwark",
+    "Bromley",
+    "Camden",
+    "City of London Corporation",
+    "Croydon",
+    "Lambeth",
+    "Lewisham",
+    "Tower Hamlets",
+    "Westminster"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "london",
+    "southwark"
+  ]
+}

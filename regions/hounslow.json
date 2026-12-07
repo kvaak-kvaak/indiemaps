@@ -1,0 +1,30 @@
+{
+  "id": "hounslow",
+  "name": "Hounslow",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E09000018",
+  "bbox": [
+    51.42062,
+    -0.46148,
+    51.50285,
+    -0.24337
+  ],
+  "area": "areas/hounslow.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/greater-london"
+  ],
+  "fsa_authorities": [
+    "Hounslow",
+    "Ealing",
+    "Hammersmith and Fulham",
+    "Hillingdon",
+    "Richmond-Upon-Thames"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "hounslow",
+    "london"
+  ]
+}

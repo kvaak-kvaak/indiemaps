@@ -1,0 +1,35 @@
+{
+  "id": "epping-forest",
+  "name": "Epping Forest",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000072",
+  "bbox": [
+    51.60442,
+    -0.01973,
+    51.82216,
+    0.3476
+  ],
+  "area": "areas/epping-forest.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Epping Forest",
+    "Brentwood",
+    "Chelmsford",
+    "Enfield",
+    "Harlow",
+    "Havering",
+    "Redbridge",
+    "Uttlesford",
+    "Waltham Forest"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "epping",
+    "essex",
+    "forest"
+  ]
+}

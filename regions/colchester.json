@@ -1,0 +1,29 @@
+{
+  "id": "colchester",
+  "name": "Colchester",
+  "country": "GB",
+  "tz": "Europe/London",
+  "ons_code": "E07000071",
+  "bbox": [
+    51.76571,
+    0.69953,
+    51.97716,
+    1.02684
+  ],
+  "area": "areas/colchester.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/united-kingdom/england/essex"
+  ],
+  "fsa_authorities": [
+    "Colchester",
+    "Braintree",
+    "Maldon",
+    "Tendring"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "colchester",
+    "essex"
+  ]
+}
