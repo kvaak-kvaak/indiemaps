@@ -133,3 +133,27 @@ Dates: `ROADMAP.md`.
   workflow's own token.
 - The 40-place hand sample of website-opened places is withdrawn. Checks
   must not need a person to visit every place.
+
+**D12 (7 Dec 2026). Fresh's Overture contributor policy, carried over.**
+- Overture listings are left out entirely when Overture took them from:
+  - Foursquare, which gives every place 0.77 and is often stale;
+  - AllThePlaces, which we read directly;
+  - Microsoft in the UK, stale except Evri ParcelShops, Post Offices and
+    DHL points, which are kept.
+
+  Source: Fresh `pipeline/build.py` policy v5. The user confirmed the
+  first and third on 7 Dec.
+- A Meta listing whose confidence is above 0.99 (Meta's own or Overture's)
+  goes on the map by itself (`listed_exceptional`). Source: Fresh
+  `expanded_visibility.py`.
+- Fresh's rule also took any Overture confidence above 0.99. Overture has
+  since added BrightQuery (company records), which also scores above 0.99,
+  so the rule now requires Meta among the sources. BrightQuery listings
+  stay search-only unless other evidence pins them; awaiting the user's
+  call.
+- Southend, offline on build 17's inputs:
+  - 4,190 listings dropped;
+  - places 4,618 → 3,692;
+  - pinned 2,408 → 2,391, of which 294 are pinned by the Meta rule;
+  - search-only 2,174 → 1,267;
+  - answer key and named cases unchanged.

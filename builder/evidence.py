@@ -33,6 +33,9 @@ def item(m, as_of):
         if status in CLOSED_STATUS:
             return dict(source=src, ref=m['ref'], kind='closed', date=date, weight=0.0)
         conf = float(x.get('confidence') or 0)
+        if meta_exceptional(x):
+            # Fresh's 'exceptional source confidence': a Meta listing above 0.99 goes on the map by itself.
+            return dict(source=src, ref=m['ref'], kind='listed_exceptional', date=date, weight=0.6)
         return dict(source=src, ref=m['ref'], kind='listed', date=date, weight=round(0.5 * conf, 3))
     if src == 'site':
         if x.get('dead') or x.get('page_state') == 'parked':
@@ -54,6 +57,16 @@ def item(m, as_of):
         return dict(source=src, ref=m['ref'], kind='registered', date=date,
                     weight=0.6 if age is not None and age <= 1095 else 0.4)
     return None
+
+
+def meta_exceptional(x):
+    """Overture listed it from Meta, and Meta's own confidence (or Overture's) is above 0.99.
+
+    Fresh's rule was Overture's or Meta's confidence above 0.99. Overture has since added BrightQuery
+    (company records), which also scores above 0.99, so the rule now needs Meta among the sources."""
+    ds = {str(d).lower() for d in x.get('datasets') or []}
+    best = max(float(x.get('confidence') or 0), float(x.get('meta_confidence') or 0))
+    return 'meta' in ds and best > 0.99
 
 
 def assess(members, as_of, extra=()):

@@ -34,7 +34,8 @@ def normalize(r, release):
         brand_wikidata=r.get('brand_wikidata'), lat=r['lat'], lon=r['lon'], precision='aggregator',
         postcode=r.get('postcode'), city=r.get('city'), address=r.get('address'), phone=r.get('phone'),
         website=r.get('website'), source_date=release[:10], tags=tags,
-        extra={k: v for k, v in dict(confidence=r.get('confidence'), operating_status=r.get('operating_status'),
+        extra={k: v for k, v in dict(confidence=r.get('confidence'), meta_confidence=r.get('meta_confidence'),
+                                     operating_status=r.get('operating_status'),
                                      datasets=r.get('datasets'), socials=r.get('socials'), category=cat,
                                      release=release).items() if v not in (None, [], '')},
     )
@@ -61,6 +62,9 @@ def fetch(region, cache, out):
              addresses[1].freeform AS address, addresses[1].locality AS city, addresses[1].postcode AS postcode,
              phones[1] AS phone, websites[1] AS website, socials AS socials,
              list_distinct(list_transform(sources, lambda s: s.dataset)) AS datasets,
+             CAST(list_min(list_transform(list_filter(sources, lambda s: lower(s.dataset) = 'meta'
+                                                      AND coalesce(s.property, '') IN ('', '/')),
+                                          lambda s: s.confidence)) AS DOUBLE) AS meta_confidence,
              (bbox.ymin + bbox.ymax) / 2 AS lat, (bbox.xmin + bbox.xmax) / 2 AS lon
       FROM read_parquet({json.dumps(files).replace('"', "'")})
       WHERE bbox.xmin >= {w} AND bbox.xmax <= {e} AND bbox.ymin >= {s} AND bbox.ymax <= {n}

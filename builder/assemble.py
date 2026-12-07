@@ -5,6 +5,7 @@ traceable to its source (layer 1). Positions: provisional order below until
 the step 1 measurement settles it (PLAN 5.3). Registry rows never place a pin.
 """
 import collections
+import re
 
 from builder import evidence
 from builder.categories import vetoed
@@ -18,6 +19,11 @@ FIELD_ORDER = {'osm': 0, 'atp': 1, 'site': 2, 'overture': 3}
 FIELDS = ('name', 'brand', 'brand_wikidata', 'phone', 'website', 'opening_hours', 'housenumber', 'street',
           'postcode', 'city', 'address')
 OSM_DUPLICATE_M = 50
+# Fresh's Overture contributor policy (pipeline/build.py, policy v5), measured on Southend in Sept-Oct 2026:
+# Foursquare gives every place 0.77 and much of it is stale; AllThePlaces we read directly; Microsoft's UK
+# listings are stale apart from parcel shops, post offices and DHL points.
+OVERTURE_DROP = ('foursquare', 'alltheplaces')
+MICROSOFT_KEEP = re.compile(r'\b(?:evri parcel ?shop|post office|dhl)\b', re.I)
 CORROBORATE_M = 100
 SECOND_LISTING_M = 1000
 
@@ -121,6 +127,16 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
 
     audit = []
     held_low = []
+    dropped = collections.Counter()
+    kept_overture = []
+    for r in rows.get('overture', []):
+        why = overture_contributor(r, region.get('country'))
+        if why:
+            dropped[why] += 1
+            audit.append(dict(ref=r['ref'], name=r['name'], reason=why, lat=r['lat'], lon=r['lon']))
+        else:
+            kept_overture.append(r)
+    rows = dict(rows, overture=kept_overture)
     for source in ('atp', 'overture'):
         src = [r for r in rows.get(source, []) if r.get('name') and r['lat'] is not None]
         links, props = match(namer, [cand(r) for r in src], [p.anchor_cand() for p in places.values()], proposals=True)
@@ -191,6 +207,8 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
             new += 1
         stats[source] = dict(rows=len(src), linked=sum(rules.values()), rules=dict(rules), new_places=new,
                              duplicates_attached=dups, held=held)
+        if source == 'overture':
+            stats[source]['contributors_dropped'] = dict(dropped)
 
     # FSA: evidence only. Exact OSM fhrs:id first, then the matcher for the rest.
     halo = grow(region['bbox'], region.get('halo_m', 0))
@@ -305,6 +323,14 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     stats['decisions'] = dict(given=len(decisions), applied=by_decision, confirmed=len(confirmed), hidden=len(hidden),
                               not_applied=len(stale_decisions), not_applied_list=stale_decisions[:50])
     return out, audit, dict(stats), namer
+
+
+def overture_contributor(r, country):
+    """Why an Overture row is left out entirely, by the company Overture took it from, or None."""
+    ds = {str(d).lower() for d in r['extra'].get('datasets') or []}
+    if country == 'GB' and 'microsoft' in ds and not MICROSOFT_KEEP.search(r.get('name') or ''):
+        return 'overture_microsoft_uk'
+    return next(('overture_' + d for d in OVERTURE_DROP if d in ds), None)
 
 
 def user_decisions(places, decisions):

@@ -157,3 +157,24 @@ def test_user_confirmed_places_show_and_hidden_pins_go():
     assert by_id['osm:n77']['status'] == 'open'  # the user's confirmation outweighs a delisted registration
     assert by_id['osm:n78']['status'] == 'hidden'
     assert stats['decisions']['confirmed'] == 2 and stats['decisions']['hidden'] == 1 and stats['decisions']['not_applied'] == 1
+
+
+def test_fresh_overture_contributor_policy():
+    r = rows()
+    extra = [('ovt:fsq', 'Bloom Florist', ['Foursquare', 'Overture'], 0.77),
+             ('ovt:ms', 'Hair By Kim', ['Microsoft', 'Overture'], 0.95),
+             ('ovt:evri', 'Evri ParcelShop', ['Microsoft', 'Overture'], 0.95),
+             ('ovt:meta', 'Gull Bakery', ['meta', 'Overture'], 0.995),
+             ('ovt:bq', 'Gull Accounts Bakery', ['BrightQuery', 'Overture'], 0.999)]
+    for i, (ref, name, ds, conf) in enumerate(extra):
+        o = ovt(ref, name, 51.58 + i * 0.003, 0.80, conf, 'bakery')
+        o['extra']['datasets'] = ds
+        r['overture'].append(o)
+    places, audit, stats, _ = assemble.build(dict(REGION, country='GB'), r, AS_OF, 0.77)
+    by_id = {p['id']: p for p in places}
+    reasons = {a['ref']: a['reason'] for a in audit}
+    assert reasons['ovt:fsq'] == 'overture_foursquare' and reasons['ovt:ms'] == 'overture_microsoft_uk'
+    assert 'ovt:evri' in by_id
+    assert by_id['ovt:meta']['status'] == 'open' and by_id['ovt:meta']['evidence'][0]['kind'] == 'listed_exceptional'
+    assert by_id['ovt:bq']['status'] == 'unknown'  # BrightQuery isn't Meta: high confidence alone doesn't pin it
+    assert stats['overture']['contributors_dropped'] == {'overture_foursquare': 1, 'overture_microsoft_uk': 1}
