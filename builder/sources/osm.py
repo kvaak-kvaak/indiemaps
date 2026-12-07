@@ -68,6 +68,21 @@ def run(cmd):
 
 STAMP = ['osmium', 'fileinfo', '-g', 'header.option.osmosis_replication_timestamp']
 REFETCH_H = 20   # Geofabrik updates daily; a younger cached extract is not fetched again.
+# In the build workflow the prepare job (and, when it was refused, the extracts job) downloads every
+# extract once; the area jobs use what they shared and never download one themselves (7 Dec: 33
+# London jobs each pulling 130 MB is the load that gets runners refused).
+SHARED = 'OSM_EXTRACTS_SHARED'
+
+
+def published(extract):
+    """Replication time of Geofabrik's newest extract (its updates/state.txt), or None."""
+    from builder.common import http_get
+    try:
+        text = http_get(f'https://download.geofabrik.de/{extract}-updates/state.txt', timeout=30, tries=2).decode()
+    except Exception:
+        return None
+    m = re.search(r'^timestamp=(.+)$', text, re.M)
+    return m.group(1).replace('\\', '').strip() if m else None
 
 
 def mirrors(extract):
@@ -166,9 +181,18 @@ def geofabrik(region, cache, failed, forced):
         if forced:
             failed[ex] = 'Overpass forced for this build'
             continue
-        if pbf.exists() and age_hours(run(STAMP + [str(pbf)])) < REFETCH_H:
-            got[ex] = (pbf, 'cache')
+        if os.environ.get(SHARED):
+            if pbf.exists():
+                got[ex] = (pbf, 'cache')
+            else:
+                failed[ex] = 'not downloaded by the prepare or extracts job'
             continue
+        if pbf.exists():
+            have = run(STAMP + [str(pbf)])
+            newest = None if age_hours(have) < REFETCH_H else published(ex)
+            if age_hours(have) < REFETCH_H or (newest and age_hours(have) <= age_hours(newest)):
+                got[ex] = (pbf, 'cache')
+                continue
         errors = []
         for url in mirrors(ex):
             new = pbf.with_suffix('.new')

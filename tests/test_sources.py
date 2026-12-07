@@ -99,6 +99,7 @@ def test_osm_fetch_falls_back_to_the_last_good_extract(tmp_path, monkeypatch):
     monkeypatch.setattr(osm, 'download', fail)
     monkeypatch.setattr(osm, 'from_overpass', overpass_down)
     monkeypatch.setattr(osm, 'run', fake_run)
+    monkeypatch.setattr(osm, 'published', lambda ex: '2026-12-06T21:00:00Z')
     (tmp_path / 'cache' / 'osm').mkdir(parents=True)
     (tmp_path / 'cache' / 'osm' / 'x_y.osm.pbf').write_bytes(b'old')
     region = {'bbox': [51.5, 0.6, 51.6, 0.8], 'halo_m': 0, 'geofabrik': ['x/y']}
@@ -217,6 +218,7 @@ def test_osm_fallback_prefers_the_newer_saved_overpass_answer(tmp_path, monkeypa
     monkeypatch.setenv('GITHUB_ACTIONS', 'true')
     monkeypatch.setenv('OSM_VIA', 'overpass')
     monkeypatch.setattr(osm, 'run', fake_run)
+    monkeypatch.setattr(osm, 'published', lambda ex: '2026-12-06T21:00:00Z')
     (tmp_path / 'cache' / 'osm').mkdir(parents=True)
     (tmp_path / 'cache' / 'osm' / 'x_y.osm.pbf').write_bytes(b'old')
     region = {'id': 't', 'bbox': [51.5, 0.6, 51.6, 0.8], 'halo_m': 0, 'geofabrik': ['x/y']}
@@ -226,3 +228,29 @@ def test_osm_fallback_prefers_the_newer_saved_overpass_answer(tmp_path, monkeypa
     snap = osm.fetch(region, tmp_path / 'cache', tmp_path / 'out2')
     assert snap['note'] == 'download failed; last good Overpass answer used' and snap['rows'] == 1
     assert snap['date'] == '2026-12-06' and 'database down' in snap['extracts'][0]['fallback']
+
+
+def test_area_jobs_use_the_shared_extracts_and_never_download(tmp_path, monkeypatch):
+    def fail(url, path, **kw):
+        raise AssertionError('an area job downloaded an extract')
+    monkeypatch.setenv(osm.SHARED, '1')
+    monkeypatch.setattr(osm, 'download', fail)
+    (tmp_path / 'osm').mkdir()
+    (tmp_path / 'osm' / 'a_b.osm.pbf').write_bytes(b'old')
+    failed = {}
+    got = osm.geofabrik({'geofabrik': ['a/b', 'c/d']}, tmp_path, failed, False)
+    assert list(got) == ['a/b'] and got['a/b'][1] == 'cache'
+    assert 'not downloaded' in failed['c/d']
+
+
+def test_a_cached_extract_as_new_as_geofabrik_s_is_not_fetched_again(tmp_path, monkeypatch):
+    def fail(url, path, **kw):
+        raise AssertionError('downloaded again')
+    monkeypatch.delenv(osm.SHARED, raising=False)
+    monkeypatch.setattr(osm, 'download', fail)
+    monkeypatch.setattr(osm, 'run', lambda cmd: '2026-12-06T21:21:20Z')
+    monkeypatch.setattr(osm, 'published', lambda ex: '2026-12-06T21:21:20Z')
+    (tmp_path / 'osm').mkdir()
+    (tmp_path / 'osm' / 'a_b.osm.pbf').write_bytes(b'x')
+    failed = {}
+    assert osm.geofabrik({'geofabrik': ['a/b']}, tmp_path, failed, False)['a/b'][1] == 'cache' and not failed

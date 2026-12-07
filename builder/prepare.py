@@ -2,6 +2,7 @@
 
   python -m builder.prepare plan [--list crawl]       # areas=[...] for the job matrix
   python -m builder.prepare fetch --cache cache       # national downloads, once per run (Actions only)
+  python -m builder.prepare extracts --cache cache    # OSM extracts the fetch job could not get, on another runner
   python -m builder.prepare publish --built built --previous prev/manifest.json --out release --tag build-N
 
 publish merges the areas that passed into one release and one manifest. An area that was held back
@@ -9,6 +10,7 @@ publish merges the areas that passed into one release and one manifest. An area 
 at the release it was built in.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -38,18 +40,58 @@ def fetch(cache):
     actions_only()
     areas = json.loads(os.environ['AREAS'])
     regions = [json.loads((REGIONS / f'{a}.json').read_text()) for a in areas]
-    extracts = sorted({x for r in regions for x in r.get('geofabrik', ())})
+    names = sorted({x for r in regions for x in r.get('geofabrik', ())})
     countries = sorted({r['country'] for r in regions})
     # Each step may fail on its own; the area jobs then fetch or fall back for themselves.
     for what, step in [*((f'AllThePlaces {c}', lambda c=c: atp.national(cache, c)) for c in countries),
-                       ('Companies House', lambda: ch.national(cache) if 'GB' in countries else None),
-                       ('Geofabrik', lambda: osm.geofabrik(dict(geofabrik=extracts), cache, failed, False))]:
-        failed = {}
+                       ('Companies House', lambda: ch.national(cache) if 'GB' in countries else None)]:
         try:
-            print(what, step(), failed or '', flush=True)
+            print(what, step(), flush=True)
         except Exception:
             traceback.print_exc()
             print(f'{what}: failed here; the area jobs will try again', flush=True)
+    failed, got = {}, {}
+    try:
+        got = osm.geofabrik(dict(geofabrik=names), cache, failed, False)
+    except Exception:
+        traceback.print_exc()
+    print('Geofabrik', {ex: url for ex, (_, url) in got.items()}, failed or '', flush=True)
+    output('osm_missing', ' '.join(sorted(set(names) - set(got))))
+    output('osm_key', osm_key(cache))
+
+
+def osm_key(cache):
+    """Cache key of the extracts on hand, from their replication times: saved again only when one changed."""
+    from builder.sources import osm
+    stamps = sorted((p.name, osm.run(osm.STAMP + [str(p)])) for p in (Path(cache) / 'osm').glob('*.osm.pbf'))
+    return 'osm-extracts-' + hashlib.sha1(json.dumps(stamps).encode()).hexdigest()[:16]
+
+
+def extracts(cache):
+    """Geofabrik refuses some runners' addresses for minutes at a time (7 Dec: two runners refused, a
+    third served). A second runner tries the extracts the first could not get, a few rounds, so the
+    area jobs share one download instead of each trying on its own."""
+    import time
+    from builder.common import actions_only
+    from builder.sources import osm
+    actions_only()
+    wanted = (os.environ.get('MISSING') or '').split()
+    for attempt in range(3):
+        failed = {}
+        osm.geofabrik(dict(geofabrik=wanted), cache, failed, False)
+        wanted = sorted(failed)
+        print(f'Round {attempt + 1}: still missing {wanted or "nothing"}', failed or '', flush=True)
+        if not wanted:
+            break
+        if attempt < 2:
+            time.sleep(120)
+    output('osm_key', osm_key(cache))
+
+
+def output(name, value):
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+            f.write(f'{name}={value}\n')
 
 
 def publish(built, previous, out, tag):
@@ -103,7 +145,7 @@ def publish(built, previous, out, tag):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('step', choices=['plan', 'fetch', 'publish'])
+    ap.add_argument('step', choices=['plan', 'fetch', 'extracts', 'publish'])
     ap.add_argument('--cache', default='cache')
     ap.add_argument('--list', default='build', choices=['build', 'crawl'])
     ap.add_argument('--built')
@@ -115,6 +157,8 @@ def main():
         plan(a.list)
     elif a.step == 'fetch':
         fetch(a.cache)
+    elif a.step == 'extracts':
+        extracts(a.cache)
     else:
         publish(a.built, a.previous, a.out, a.tag)
 

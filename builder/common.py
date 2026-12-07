@@ -114,10 +114,14 @@ class Grid:
         self.g[(int(r['lat'] / self.cell), int(r['lon'] / self.cell))].append(r)
 
     def near(self, lat, lon, radius_m):
-        k = math.ceil(radius_m / 280) + 1
+        # Cells to look in: a degree of latitude is 111.2 km (110 km keeps a margin); a degree of
+        # longitude that times the cosine at the circle's edge nearest the pole.
+        span = radius_m / 110_000
+        ki = int(span / self.cell) + 1
+        kj = int(span / (self.cell * math.cos(math.radians(min(abs(lat) + span, 89.0))))) + 1
         ci, cj = int(lat / self.cell), int(lon / self.cell)
-        for i in range(ci - k, ci + k + 1):
-            for j in range(cj - k, cj + k + 1):
+        for i in range(ci - ki, ci + ki + 1):
+            for j in range(cj - kj, cj + kj + 1):
                 for r in self.g.get((i, j), ()):
                     d = hav(lat, lon, r['lat'], r['lon'])
                     if d <= radius_m:

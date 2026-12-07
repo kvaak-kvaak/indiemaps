@@ -2,6 +2,7 @@ name: build
 # Runs on pushes to the builder branch while it is not the default branch;
 # manual and scheduled runs need it on the default branch (decision D9).
 #   prepare  national downloads once per run: AllThePlaces, Companies House, Geofabrik extracts
+#   extracts only when prepare could not get an OSM extract: another runner tries
 #   area     one job per area in regions/build.yaml: fetch the rest, build, package
 #   publish  one release with every area that passed; the test manifest keeps the last good
 #            entry for any area that was held back
@@ -27,6 +28,8 @@ jobs:
       areas: ${{ steps.plan.outputs.areas }}
       atp: ${{ steps.atp.outputs.run }}
       ch: ${{ steps.ch.outputs.date }}
+      osm_missing: ${{ steps.fetch.outputs.osm_missing }}
+      osm_key: ${{ steps.fetch.outputs.osm_key }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -59,18 +62,61 @@ jobs:
           path: cache/ch/GB-*.parquet
           key: ch-v2-GB-${{ steps.ch.outputs.date }}
       - name: OSM extracts, last good kept for fallback
-        uses: actions/cache@v4
+        id: osm
+        uses: actions/cache/restore@v4
         with:
           path: cache/osm/*.osm.pbf
-          key: osm-extracts-${{ github.run_id }}
+          key: osm-extracts-none
           restore-keys: osm-extracts-
       - name: Download what every area shares
+        id: fetch
         env:
           AREAS: ${{ steps.plan.outputs.areas }}
         run: python -m builder.prepare fetch --cache cache
+      - name: Keep the extracts when one changed
+        if: steps.fetch.outputs.osm_key != steps.osm.outputs.cache-matched-key
+        uses: actions/cache/save@v4
+        with:
+          path: cache/osm/*.osm.pbf
+          key: ${{ steps.fetch.outputs.osm_key }}
+
+  # Geofabrik refuses some runners' addresses for minutes at a time (7 Dec): a second runner tries
+  # what prepare could not get, so the area jobs share one download.
+  extracts:
+    needs: prepare
+    if: needs.prepare.outputs.osm_missing != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      osm_key: ${{ steps.retry.outputs.osm_key }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool > /dev/null
+          python -m pip install --quiet -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/osm/*.osm.pbf
+          key: ${{ needs.prepare.outputs.osm_key }}
+      - name: Try again from this runner
+        id: retry
+        env:
+          MISSING: ${{ needs.prepare.outputs.osm_missing }}
+        run: python -m builder.prepare extracts --cache cache
+      - if: steps.retry.outputs.osm_key != needs.prepare.outputs.osm_key
+        uses: actions/cache/save@v4
+        with:
+          path: cache/osm/*.osm.pbf
+          key: ${{ steps.retry.outputs.osm_key }}
 
   area:
-    needs: prepare
+    needs: [prepare, extracts]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -98,10 +144,11 @@ jobs:
         with:
           path: cache/ch/GB-*.parquet
           key: ch-v2-GB-${{ needs.prepare.outputs.ch }}
-      - uses: actions/cache/restore@v4
+      - name: OSM extracts as prepare (or the retry) left them; never downloaded here
+        uses: actions/cache/restore@v4
         with:
           path: cache/osm/*.osm.pbf
-          key: osm-extracts-${{ github.run_id }}
+          key: ${{ needs.extracts.outputs.osm_key || needs.prepare.outputs.osm_key }}
           restore-keys: osm-extracts-
       - name: Overpass answers for this area, last good kept for fallback
         uses: actions/cache@v4
@@ -124,6 +171,7 @@ jobs:
           echo /tmp/tippecanoe-build >> "$GITHUB_PATH"
       - name: Fetch, build and package
         env:
+          OSM_EXTRACTS_SHARED: '1'
           # A commit message containing [overpass] tests the OSM fallback.
           OSM_VIA: ${{ contains(github.event.head_commit.message, '[overpass]') && 'overpass' || '' }}
         run: |
@@ -147,7 +195,7 @@ jobs:
   # in one step. An area that was held back keeps its last good entry.
   publish:
     needs: [prepare, area]
-    if: always() && needs.prepare.result == 'success'
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

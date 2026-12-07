@@ -1,4 +1,14 @@
 # Areas the build workflow runs on each push to `builder`. Add areas as their step comes up
 # (ROADMAP). Each needs regions/<id>.json (tools/areas.py writes them).
-# Step 2 starts with Southend's two neighbours and two dense London boroughs.
-areas: [southend, rochford, castle-point, hackney, westminster]
+# Step 2: Greater London's 33 and Essex's 14 (Southend and Thurrock included).
+areas: [
+  # Essex
+  southend, thurrock, basildon, braintree, brentwood, castle-point, chelmsford, colchester,
+  epping-forest, harlow, maldon, rochford, tendring, uttlesford,
+  # Greater London
+  barking-and-dagenham, barnet, bexley, brent, bromley, camden, city-of-london, croydon, ealing,
+  enfield, greenwich, hackney, hammersmith-and-fulham, haringey, harrow, havering, hillingdon,
+  hounslow, islington, kensington-and-chelsea, kingston-upon-thames, lambeth, lewisham, merton,
+  newham, redbridge, richmond-upon-thames, southwark, sutton, tower-hamlets, waltham-forest,
+  wandsworth, westminster,
+]

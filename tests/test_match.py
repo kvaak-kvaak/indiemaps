@@ -61,3 +61,15 @@ def test_brand_links_need_the_same_kind_of_business():
     namer = Namer([coop_food, funeral, shop, {'name': 'Co-op', 'brand': 'Co-op'}])
     assert decide(namer, coop_food, funeral, 9.5) is None
     assert decide(namer, coop_food, shop, 9.5) == 'brand-on-spot'
+
+
+def test_far_candidates_come_from_the_postcode_and_address_indexes():
+    """Beyond 150 m only a shared postcode or street address can link; match() finds those by index."""
+    n = namer()
+    x = rec('x', 'Papitos', pc='SS11AA', addr='5 high street')
+    by_pc = rec('p', 'Papitos', lat=51.5430, pc='SS11AA')               # about 330 m north
+    by_addr = rec('a', 'Papitos', lat=51.5430, lon=0.7101, addr='5 high street')
+    neither = rec('n', 'Papitos', lat=51.5430, lon=0.7102)
+    for y in (by_pc, by_addr):
+        assert match(n, [x], [y, neither]) == {'x': ('equal', y, match(n, [x], [y])['x'][2])}
+    assert match(n, [x], [neither]) == {}

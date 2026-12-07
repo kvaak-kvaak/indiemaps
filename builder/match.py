@@ -17,6 +17,7 @@ Any rule fails when both postcodes are known and differ (except 'equal' at
 <= 50 m), or when the candidate is a school, park or playground.
 """
 import collections
+import functools
 import math
 import re
 
@@ -30,6 +31,7 @@ BRAND_SPOT_M = 30
 INFO_MIN = 7.0      # about: a word used by <= ~0.1% of names in the box
 INFO_NEAR = 4.5     # allowed within 30 m
 FAR_M = 3000
+LOCAL_M = 150       # beyond this only an agreeing postcode or street address links two names
 RARE_TOKEN = 6.5
 
 GENERIC = {'the', 'and', 'ltd', 'limited', 'plc', 'llp', 'co', 'uk', 'restaurant', 'restaurants', 'cafe',
@@ -56,6 +58,7 @@ def core(name):
     return re.split(r'\s[-–|]\s', n)[0]
 
 
+@functools.lru_cache(maxsize=1 << 18)
 def aliases(name):
     out = [name]
     out += re.findall(r'\(([^)]+)\)', name)
@@ -65,7 +68,7 @@ def aliases(name):
     parts = SPLIT.split(name)
     if len(parts) > 1:
         out += parts
-    return [a for a in dict.fromkeys(x.strip() for x in out) if a and re.search(r'\w', a)]
+    return tuple(a for a in dict.fromkeys(x.strip() for x in out) if a and re.search(r'\w', a))
 
 
 def ntoks(name, heads=(), locality=()):
@@ -104,6 +107,7 @@ def cand(r):
 class Namer:
     def __init__(self, records, locality=()):
         self.locality = {fold(w).replace(' ', '') for w in locality} | {fold(w) for w in locality}
+        self.cache = {}
         self.heads = {'coop'}
         for r in records:
             if r.get('brand'):
@@ -122,7 +126,10 @@ class Namer:
         self.n = len(records)
 
     def toks(self, name):
-        return ntoks(name, self.heads, self.locality)
+        t = self.cache.get(name)
+        if t is None:
+            t = self.cache[name] = tuple(ntoks(name, self.heads, self.locality))
+        return t
 
     def key(self, name):
         return ''.join(self.toks(name))
@@ -193,11 +200,13 @@ def decide(namer, x, y, d):
     # but two schools (or two parks) may be one place.
     if y.get('veto') and not x.get('veto'):
         return None
-    rel, info = namer.compare(x['name'], y['name'])
     pc_both = bool(x.get('pc') and y.get('pc'))
     pc_same = pc_both and x['pc'] == y['pc']
     sector_same = pc_both and x['pc'][:-2] == y['pc'][:-2]
     addr_same = bool(x.get('addr') and y.get('addr') and x['addr'] == y['addr'])
+    if d > LOCAL_M and not (pc_same or addr_same):
+        return None     # every rule below needs this; match() leaves such pairs out unasked
+    rel, info = namer.compare(x['name'], y['name'])
     # Same brand and the same kind of business, at the same street address ('Premier' at SOS
     # Convenience Store) or on the same spot ('Harvester' 17 m from The Shorehouse, brand Harvester).
     if y.get('brand') and ((addr_same and d <= 150) or d <= BRAND_SPOT_M) \
@@ -222,10 +231,39 @@ def decide(namer, x, y, d):
     return None
 
 
+class Near:
+    """The ys decide() can link to an x within radius: every y within LOCAL_M, and further out only
+    those with the same postcode or street address (found by index, not by distance). They come in
+    the order a plain search over 0.004-degree cells gave, so ties resolve as they always have."""
+
+    def __init__(self, ys):
+        self.grid = Grid(ys, cell=0.001)
+        self.order = {id(y): (int(y['lat'] / 0.004), int(y['lon'] / 0.004), n) for n, y in enumerate(ys)}
+        self.by_pc, self.by_addr = collections.defaultdict(list), collections.defaultdict(list)
+        for y in ys:
+            if y.get('pc'):
+                self.by_pc[y['pc']].append(y)
+            if y.get('addr'):
+                self.by_addr[y['addr']].append(y)
+
+    def __call__(self, x, radius):
+        out = list(self.grid.near(x['lat'], x['lon'], min(radius, LOCAL_M)))
+        if radius > LOCAL_M:
+            seen = {id(y) for y, _ in out}
+            for y in self.by_pc.get(x.get('pc'), []) + self.by_addr.get(x.get('addr'), []):
+                if id(y) not in seen:
+                    seen.add(id(y))
+                    d = hav(x['lat'], x['lon'], y['lat'], y['lon'])
+                    if LOCAL_M < d <= radius:
+                        out.append((y, d))
+        out.sort(key=lambda yd: self.order[id(yd[0])])
+        return out
+
+
 def match(namer, xs, ys, radius=400, proposals=False):
     """1:1 links {x ref: (rule, y, metres)}: each x takes its best y, each y keeps its best x.
     With proposals=True also returns every x's best y before the 1:1 step."""
-    grid = Grid(ys)
+    near = Near(ys)
     by_key = collections.defaultdict(list)
     for y in ys:
         by_key[namer.key(y['name'])].append(y)
@@ -245,7 +283,7 @@ def match(namer, xs, ys, radius=400, proposals=False):
                     prop[x['ref']] = ('equal-unique-far', y, d)
                     continue
         best = None
-        for y, d in grid.near(x['lat'], x['lon'], radius):
+        for y, d in near(x, radius):
             rule = decide(namer, x, y, d)
             if rule and (best is None or (ORDER[rule], d) < (ORDER[best[0]], best[2])):
                 best = (rule, y, d)
