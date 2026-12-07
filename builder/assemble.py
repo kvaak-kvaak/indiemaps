@@ -12,7 +12,7 @@ from builder.categories import vetoed
 from builder.common import addr_key, area_test, fold, grow, hav, inside, postcode
 from builder import categories as C
 from builder.common import Grid
-from builder.match import INFO_MIN, Namer, cand, decide, match
+from builder.match import INFO_MIN, SAME_SPOT_M, Namer, cand, decide, match
 
 PIN_ORDER = {'survey': 0, 'building': 1, 'line': 2, 'brand': 3, 'aggregator': 4}
 FIELD_ORDER = {'osm': 0, 'atp': 1, 'site': 2, 'overture': 3}
@@ -83,22 +83,78 @@ class Place:
 
 
 def osm_duplicates(namer, rows):
-    """Merge an OSM node and a way/relation of one venue: same name key, <= 50 m, not a chain. Node wins."""
+    """Merge an OSM node and a way/relation of one venue: same name key, <= 50 m, not a chain. Node wins.
+    Two nodes of one venue merge too, closer and only when nothing tells them apart (node_twins)."""
     by_key = collections.defaultdict(list)
     for r in rows:
         by_key[namer.key(r['name'])].append(r)
     merged = {}
     for key, group in by_key.items():
-        if len(group) < 2 or len(key) < 4 or namer.is_brand(group[0]['name']):
+        if len(group) < 2 or len(key) < 4:
             continue
         nodes = [r for r in group if r['ref'].startswith('osm:n')]
-        areas = [r for r in group if not r['ref'].startswith('osm:n')]
+        areas = [r for r in group if not r['ref'].startswith('osm:n')] if not namer.is_brand(group[0]['name']) else []
+        to_node = {}
         for a in areas:
-            near = [(hav(a['lat'], a['lon'], n['lat'], n['lon']), n) for n in nodes if n['ref'] not in merged.values()]
+            near = [(hav(a['lat'], a['lon'], n['lat'], n['lon']), n) for n in nodes if n['ref'] not in to_node.values()]
             near = [x for x in near if x[0] <= OSM_DUPLICATE_M]
             if len(near) == 1:
-                merged[a['ref']] = near[0][1]['ref']
+                to_node[a['ref']] = near[0][1]['ref']
+        twin = node_twins(nodes)
+        merged.update({a: twin.get(n, n) for a, n in to_node.items()})
+        merged.update(twin)
     return merged
+
+
+MAPPED_TOGETHER = 5000   # node ids this close were uploaded within about a minute of each other
+IDENTITY = (('addr:housenumber',), ('phone', 'contact:phone'), ('website', 'contact:website'), ('level',))
+
+
+def identity(r, keys):
+    t = r.get('tags') or {}
+    v = next((t[k] for k in keys if t.get(k)), None)
+    if v and keys[0] == 'website':
+        v = re.sub(r'^https?://(www\.)?', '', v.strip().lower()).rstrip('/')
+    elif v and keys[0] == 'phone':
+        v = re.sub(r'\D', '', v)[-9:]
+    return v
+
+
+def twins(a, b):
+    """Two OSM nodes of one name that say nothing different about who they are. Neighbouring shops
+    of one business (Oliver Spencer at 58 and 62 Lamb's Conduit Street, an agent's sales and
+    lettings offices) differ in a number, a phone, a website, a register id or a floor. Two nodes
+    added in one sitting (ids close together) were put there on purpose: Southend's 'Vape Shop' and
+    'Vape Store'. And the names must be the same, not just alike."""
+    if fold(a['name'] or '').replace(' ', '') != fold(b['name'] or '').replace(' ', ''):
+        return False
+    if abs(int(a['ref'][5:]) - int(b['ref'][5:])) < MAPPED_TOGETHER:
+        return False
+    if C.kind_conflict(C.kind(a.get('tags')), C.kind(b.get('tags'))):
+        return False
+    fa, fb = (a.get('extra') or {}).get('fhrs_id'), (b.get('extra') or {}).get('fhrs_id')
+    if fa and fb and str(fa).strip() != str(fb).strip():
+        return False
+    for keys in IDENTITY:
+        va, vb = identity(a, keys), identity(b, keys)
+        if va and vb and va != vb:
+            return False
+    return True
+
+
+def node_twins(nodes):
+    """{dropped node: kept node} for OSM's own duplicates: two nodes of one venue within SAME_SPOT_M
+    (7 Dec: Byron, Gymkhana and Brasserie Zedel each mapped twice in Westminster). The node with more
+    tags is kept; every member of a group must be a twin of every other."""
+    groups = []
+    for n in sorted(nodes, key=lambda r: (-len(r.get('tags') or {}), r['ref'])):
+        for g in groups:
+            if all(hav(n['lat'], n['lon'], m['lat'], m['lon']) <= SAME_SPOT_M and twins(n, m) for m in g):
+                g.append(n)
+                break
+        else:
+            groups.append([n])
+    return {m['ref']: g[0]['ref'] for g in groups for m in g[1:]}
 
 
 def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):

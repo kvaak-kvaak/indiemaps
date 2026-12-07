@@ -16,6 +16,7 @@ import os
 import shutil
 import sys
 import traceback
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +100,9 @@ def publish(built, previous, out, tag):
     files = out / 'files'
     files.mkdir(parents=True, exist_ok=True)
     entries, rows, attribution = {}, [], None
+    # Every area's reports in one file: four assets an area made ~330 uploads, which GitHub refused
+    # as too many at once (build 24).
+    reports = zipfile.ZipFile(files / 'reports.zip', 'w', zipfile.ZIP_DEFLATED)
     for d in sorted(p for p in built.iterdir() if p.is_dir()):
         area = d.name.removesuffix('-build')
         report = json.loads((d / 'report.json').read_text()) if (d / 'report.json').exists() else {}
@@ -116,7 +120,8 @@ def publish(built, previous, out, tag):
                 shutil.copy(f, files / f.name)
         for name in REPORT_FILES:
             if (d / name).exists():
-                shutil.copy(d / name, files / f'{area}-{name}')
+                reports.write(d / name, f'{area}/{name}')
+    reports.close()
     kept = []
     prev = Path(previous) if previous else None
     if prev and prev.exists():
@@ -138,7 +143,7 @@ def publish(built, previous, out, tag):
                      f"{st.get('open', '')} | {st.get('unknown', '')} | {key.get('found', '')} / {key.get('wrong', '')} |")
     if kept:
         lines += ['', f'Kept from the previous manifest: {", ".join(sorted(kept))}.']
-    lines += ['', 'Each area has its own report in the files below.']
+    lines += ['', "Each area's report and positions to review are in reports.zip, one folder an area."]
     (out / 'notes.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
 

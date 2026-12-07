@@ -232,3 +232,20 @@ def test_area_boundary_decides_membership(tmp_path):
     test = area_test(dict(REGION, area='a.geojson'), tmp_path)
     assert test(51.54, 0.72) and not test(51.54, 0.80) and not test(51.52, 0.72)
     assert area_test(REGION)(51.54, 0.80)   # no boundary: the box
+
+
+def test_osm_node_twins_merge_unless_something_tells_them_apart():
+    from builder.assemble import osm_duplicates
+    from builder.match import Namer
+
+    def node(ref, lat, **tags):
+        return dict(ref=ref, source='osm', name='Gymkhana', lat=lat, lon=-0.14, tags={'amenity': 'restaurant', **tags},
+                    extra={})
+    full = node('osm:n4546702589', 51.5100, **{'addr:housenumber': '42', 'phone': '+44 20 3011 5900'})
+    bare = node('osm:n5943494585', 51.50995)                                   # 5.6 m south, no address
+    rows = [full, bare]
+    assert osm_duplicates(Namer(rows), rows) == {'osm:n5943494585': 'osm:n4546702589'}
+    shop58 = dict(full, ref='osm:n7549942990', name='Oliver Spencer', tags={'shop': 'clothes', 'addr:housenumber': '58'})
+    shop62 = dict(bare, ref='osm:n9549942992', name='Oliver Spencer', tags={'shop': 'clothes', 'addr:housenumber': '62'})
+    rows = [shop58, shop62]
+    assert osm_duplicates(Namer(rows), rows) == {}

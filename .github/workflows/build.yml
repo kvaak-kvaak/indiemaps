@@ -216,10 +216,22 @@ jobs:
       - name: Merge
         run: python -m builder.prepare publish --built built --previous prev/manifest.json --out release --tag "$TAG"
       - name: Release the app files
+        env:
+          REPO: ${{ github.repository }}
         run: |
-          [ -n "$(ls release/files)" ] || { echo "No area passed; nothing published."; exit 1; }
-          gh release create "$TAG" -R "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
-            --title "Build ${{ github.run_number }} (new builder test)" --notes-file release/notes.md release/files/*
+          ls release/files/*.db.gz > /dev/null 2>&1 || { echo "No area passed; nothing published."; exit 1; }
+          gh release create "$TAG" -R "$REPO" --draft --prerelease --target "${{ github.sha }}" \
+            --title "Build ${{ github.run_number }} (new builder test)" --notes-file release/notes.md
+          # One file at a time, with retries: ~330 uploads at once met GitHub's secondary rate limit
+          # (build 24). The release stays a draft until every file is in.
+          for f in release/files/*; do
+            for wait in 0 30 60 120 240; do
+              sleep "$wait"
+              gh release upload "$TAG" -R "$REPO" "$f" --clobber && continue 2
+            done
+            echo "Could not upload $f"; exit 1
+          done
+          gh release edit "$TAG" -R "$REPO" --draft=false
       - name: Move the test manifest
         run: |
           gh release view test-manifest -R "${{ github.repository }}" > /dev/null 2>&1 || \

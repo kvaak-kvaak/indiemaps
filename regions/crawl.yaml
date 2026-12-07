@@ -1,3 +1,14 @@
 # Areas the crawl workflow visits on a push. An area is added here after its first build has run,
-# because the crawl reads that build's places (ROADMAP step 2).
-areas: [southend]
+# because the crawl reads that build's places (ROADMAP step 2). Each area gets 60 minutes a run
+# and carries its last crawl forward, so a big borough is covered over a few runs.
+areas: [
+  # Essex
+  southend, thurrock, basildon, braintree, brentwood, castle-point, chelmsford, colchester,
+  epping-forest, harlow, maldon, rochford, tendring, uttlesford,
+  # Greater London
+  barking-and-dagenham, barnet, bexley, brent, bromley, camden, city-of-london, croydon, ealing,
+  enfield, greenwich, hackney, hammersmith-and-fulham, haringey, harrow, havering, hillingdon,
+  hounslow, islington, kensington-and-chelsea, kingston-upon-thames, lambeth, lewisham, merton,
+  newham, redbridge, richmond-upon-thames, southwark, sutton, tower-hamlets, waltham-forest,
+  wandsworth, westminster,
+]

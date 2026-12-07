@@ -65,13 +65,21 @@ council boundary, and 187 of them move to Rochford and Castle Point.
     - The matcher now looks beyond 150 m only for the same postcode or
       address, which are the only links its rules allow there.
     - Output is byte-identical; Westminster takes 4 minutes offline.
-- **Build 24:** all 47 areas.
+- **Build 24:** all 47 areas built (Camden the slowest at 7 minutes).
+  Publishing failed: about 330 file uploads at once met GitHub's rate
+  limit. The reports now go in one `reports.zip`, and the files upload one
+  at a time.
+- **OSM's own duplicates:** two OSM nodes with one name within 15 m now
+  merge, unless a house number, phone, website, register id or floor tells
+  them apart, or they were added together. 28 such pairs in Westminster
+  (Byron, Gymkhana); none in Southend.
+- **The crawl** now covers all 47 areas, 60 minutes per area per run.
 - **London named cases:** the TA-KO search and the Kingsland Road pair are
   now real checks in Hackney.
 
 **Open questions for you:**
 - **Positions:** about an hour on the pairs over 25 m, in each build's
-  `<area>-positions-review.csv`.
+  `reports.zip` (`<area>/positions-review.csv`).
 - **Answer-key entries:** the wrong links left (Pebbles One, Pavillion
   Kiosk) have OSM's register id on a far or differently named feature.
   They may be the answer key's errors.

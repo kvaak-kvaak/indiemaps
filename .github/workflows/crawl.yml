@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       region:
-        description: Area ids, space-separated (default regions/build.yaml)
+        description: Area ids, space-separated (default regions/crawl.yaml)
         default: ''
 
 permissions:
