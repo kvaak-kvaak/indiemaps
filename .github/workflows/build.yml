@@ -39,6 +39,14 @@ jobs:
         with:
           path: cache/atp/GB-*
           key: atp-v2-GB-${{ steps.atp.outputs.run }}
+      - name: Newest Companies House snapshot
+        id: ch
+        run: echo "date=$(python -c 'from builder.sources.ch import latest; print(latest()[0])' 2>/dev/null || echo unknown)" >> "$GITHUB_OUTPUT"
+      - name: Companies House rows for this region, once per snapshot
+        uses: actions/cache@v4
+        with:
+          path: cache/ch/*.parquet
+          key: ch-v1-${{ env.REGION }}-${{ steps.ch.outputs.date }}
       - name: OSM extracts, last good kept for fallback
         uses: actions/cache@v4
         with:

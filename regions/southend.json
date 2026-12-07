@@ -7,6 +7,7 @@
   "halo_m": 500,
   "geofabrik": ["europe/united-kingdom/england/essex"],
   "fsa_authorities": ["Southend-On-Sea", "Rochford", "Castle Point"],
+  "ch_postcode_areas": ["SS"],
   "overture_min_confidence": 0.77,
   "locality_words": ["southend", "southend-on-sea", "leigh", "leigh-on-sea", "westcliff", "westcliff-on-sea",
                      "on", "sea", "essex", "shoeburyness", "shoebury", "thorpe", "bay", "southchurch",

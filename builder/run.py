@@ -17,10 +17,10 @@ import yaml
 
 from builder import assemble, package, report, specimens
 from builder.common import read_rows, write_json
-from builder.sources import atp, fsa, osm, overture, site
+from builder.sources import atp, ch, fsa, osm, overture, site
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = {'osm': osm, 'atp': atp, 'overture': overture, 'fsa': fsa, 'site': site}
+SOURCES = {'osm': osm, 'atp': atp, 'overture': overture, 'fsa': fsa, 'ch': ch, 'site': site}
 REQUIRED = {'osm'}
 
 

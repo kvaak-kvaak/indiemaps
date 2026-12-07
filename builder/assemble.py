@@ -106,7 +106,8 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     Returns (places, audit, stats, namer)."""
     C.retag(rows)
     stale_decisions = []
-    allrows = [r for rs in rows.values() for r in rs if r.get('name')]
+    # Name statistics from the sources that place venues; the company register would swamp them.
+    allrows = [r for k, rs in rows.items() if k != 'ch' for r in rs if r.get('name')]
     namer = Namer(allrows, region.get('locality_words', ()))
     stats = collections.defaultdict(dict)
     osm = [r for r in rows.get('osm', []) if not r['extra'].get('lifecycle')]
@@ -300,10 +301,14 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     unlisted = brand_unlisted(namer, places, brand_hosts or {})
     if brand_hosts is not None:
         stats['brand_unlisted'] = dict(hosts=len(brand_hosts), places=len(unlisted))
+    premises = {}
+    if rows.get('ch'):
+        premises, stats['ch'] = company_premises(namer, places, rows['ch'])
     out = []
     for p in places.values():
         pos = p.position()
-        ev = evidence.assess(p.members, as_of, extra=([unlisted[p.id]] if p.id in unlisted else []) + confirmed.get(p.id, []))
+        extra = [x[p.id] for x in (unlisted, premises) if p.id in x] + confirmed.get(p.id, [])
+        ev = evidence.assess(p.members, as_of, extra=extra)
         if p.id in hidden:
             ev = dict(ev, status='hidden', hidden_by=hidden[p.id])
         out.append(dict(
@@ -352,6 +357,53 @@ def user_decisions(places, decisions):
         else:
             hidden[p.id] = d.get('source')
     return dict(confirmed), hidden, stale
+
+
+LEGAL_FORM = re.compile(r'\b(ltd|limited|plc|llp|cic|lp)\b\.?', re.I)
+
+
+def company_premises(namer, places, companies):
+    """Fresh's 'supported_active_company_premises' (DECISIONS D15): {place_id: evidence item}, and stats.
+
+    An active company whose registered office is the place's own premises (same postcode, same number and
+    street) and whose name matches it. One company to one place only. A place that rests on nothing but a
+    BrightQuery listing is skipped: BrightQuery's listings come from company records, so the register
+    would only repeat it (D14)."""
+    by_pc = collections.defaultdict(list)
+    for c in companies:
+        if c['extra'].get('postcode_key') and c['extra'].get('premises'):
+            by_pc[c['extra']['postcode_key']].append(c)
+    proposals, uses = {}, collections.defaultdict(set)
+    for p in places.values():
+        f = p.fields()
+        pc = postcode((f.get('postcode') or {}).get('value') or '')
+        at = addr_key((f.get('address') or {}).get('value'), *(m.get('address') for m in p.members))
+        if not pc or not at:
+            continue
+        hits = [c for c in by_pc.get(pc, ()) if c['extra']['premises'] == at
+                and namer.compare(p.fields().get('name', {}).get('value'), LEGAL_FORM.sub(' ', c['name']))[0] in ('equal', 'contained')]
+        if hits:
+            proposals[p.id] = hits
+            for c in hits:
+                uses[c['ref']].add(p.id)
+    out, st = {}, collections.Counter()
+    for pid, hits in proposals.items():
+        if len(hits) != 1 or len(uses[hits[0]['ref']]) != 1:
+            st['ambiguous'] += 1
+            continue
+        if brightquery_only(places[pid]):
+            st['brightquery_only'] += 1
+            continue
+        c = hits[0]
+        out[pid] = dict(source='ch', ref=c['ref'], kind='company_premises', date=c['source_date'], weight=0.6,
+                        company=c['name'])
+    return out, dict(rows=len(companies), with_premises=sum(len(v) for v in by_pc.values()), places=len(out), **st)
+
+
+def brightquery_only(p):
+    rest = [m for m in p.members if m['source'] != 'site']
+    return bool(rest) and all(m['source'] == 'overture' and evidence.contributors(m['extra']) == {'brightquery'}
+                              for m in rest)
 
 
 def brand_unlisted(namer, places, hosts):

@@ -180,3 +180,25 @@ Dates: `ROADMAP.md`.
   - 40 also backed only by an older OSM edit or an old register entry.
 
   Answer key, named cases and presence labels are unchanged.
+
+**D15 (7 Dec 2026). Companies House: Fresh's active-company premises rule.**
+- Fresh pinned a place when an active company with its name had its
+  registered office at the place's own premises
+  (`supported_active_company_premises`). The builder now does the same:
+  - same postcode, same number and street, a matching name;
+  - one company to one place;
+  - weight 0.6, enough alone.
+- A registered office anywhere else (an accountant's, a director's home)
+  says nothing, so it isn't used.
+- **Skipped:** a place that rests only on a BrightQuery listing.
+  BrightQuery takes its listings from company records, so the register
+  would only repeat it (D14).
+- **Source:**
+  - the free monthly Companies House snapshot (about 470 MB), read on
+    Actions one part at a time;
+  - only active companies in the region's postcode areas are kept
+    (`ch_postcode_areas`: SS for Southend);
+  - cached per snapshot.
+- **Measured offline** on build 20's inputs with Fresh's saved September
+  extract: 22 places move from search-only to pinned; nothing else
+  changes. Answer key, named cases and presence labels are unchanged.

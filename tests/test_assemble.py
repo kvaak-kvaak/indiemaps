@@ -197,3 +197,28 @@ def test_brightquery_confidence_is_ignored():
     for conf in (0.5, 0.999):
         m['extra']['confidence'] = conf
         assert evidence.item(m, AS_OF)['weight'] == evidence.BRIGHTQUERY_WEIGHT
+
+
+def ch(num, name, address, pc):
+    from builder.common import addr_key, postcode
+    return row(ref=f'ch:{num}', source='ch', name=name, precision='postcode', postcode=pc, address=address,
+               source_date='2026-12-01', extra={'postcode_key': postcode(pc), 'premises': addr_key(*address.split(','))})
+
+
+def test_an_active_company_at_the_premises_pins_a_place():
+    r = rows()
+    ovt_row = lambda ref, name, addr, ds: row(
+        ref=ref, source='overture', name=name, lat=51.57, lon=0.70 + len(r['overture']) * 0.01, precision='aggregator',
+        source_date='2026-11-19', postcode='SS9 1DJ', address=addr, tags={'shop': 'beauty'},
+        extra={'confidence': 0.7, 'category': 'beauty_salon', 'datasets': [ds]})
+    r['overture'] += [ovt_row('ovt:m1', 'Pinky Nails Southend', '506 London Rd', 'meta')]
+    r['overture'] += [ovt_row('ovt:m2', 'Icon Beauty', '12 London Rd', 'meta')]
+    r['overture'] += [ovt_row('ovt:b1', 'Just Fox', '57a London Road', 'BrightQuery')]
+    r['ch'] = [ch('1', 'PINKY NAILS LTD', '506 LONDON ROAD, WESTCLIFF-ON-SEA', 'SS9 1DJ'),
+               ch('2', 'ICON BEAUTY LIMITED', '99 LONDON ROAD, LEIGH-ON-SEA', 'SS9 1DJ'),   # registered elsewhere
+               ch('3', 'JUST FOX LIMITED', '57A LONDON ROAD, LEIGH ON SEA', 'SS9 1DJ')]
+    places, _, stats, _ = assemble.build(REGION, r, AS_OF, 0.5)
+    by = {p['id']: p for p in places}
+    assert by['ovt:m1']['status'] == 'open' and any(e['kind'] == 'company_premises' for e in by['ovt:m1']['evidence'])
+    assert by['ovt:m2']['status'] == 'unknown'
+    assert by['ovt:b1']['status'] == 'unknown' and stats['ch']['brightquery_only'] == 1
