@@ -54,6 +54,9 @@ hackney:
   - id: tako-alias
     why: '"tako", "ta-ko" and "ta ko n16" all find TA-KO.'
     search: {finds: ta ko, queries: [tako, ta-ko, ta ko n16]}
+  - id: tako-card
+    why: TA-KO's card is pinned, with its hours and the menu link from its own website.
+    card: {select: {name: ta-ko}, pinned: true, has: [opening_hours, menu, website]}
   - id: kingsland-road-392-418
     why: 392 and 418 Kingsland Road are different places.
     separate:

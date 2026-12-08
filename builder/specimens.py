@@ -68,6 +68,19 @@ def check(case, places):
             return 'not_found', '0 places'
         bad = [p['id'] for p in found if p['position']['source'] != case['pin_source']['source']]
         return ('fail', f'pinned from another source: {bad}') if bad else ('pass', f'{len(found)} places')
+    if 'card' in case:
+        # What the place's card shows: pinned if asked, and each listed field (menu and socials are
+        # the crawler's lists; the rest are fields).
+        c = case['card']
+        found = select(places, c['select'])
+        if not found:
+            return 'not_found', '0 places'
+        p = found[0]
+        missing = [k for k in c.get('has', [])
+                   if not (p.get(k) if k in ('menu', 'socials') else (p['fields'].get(k) or {}).get('value'))]
+        if c.get('pinned') and p['status'] != 'open':
+            missing.insert(0, f"pin (status {p['status']})")
+        return ('fail', f'missing {missing}') if missing else ('pass', f"{p['name']}: {', '.join(c.get('has', []))}")
     if 'search' in case:
         # What the app's search finds: every word of the query starts a word of the place's search words.
         from builder import package
