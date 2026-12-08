@@ -92,3 +92,10 @@ def test_a_far_twin_wins_over_a_weaker_near_match_only_with_the_same_postcode():
     express = rec('e', 'Payless Food Express', lat=51.5401)
     far_payless = rec('p', 'Payless', lat=51.5580)
     assert match(n, [rec('x', 'Payless')], [express, far_payless])['x'][1]['ref'] == 'e'
+
+
+def test_the_register_s_store_takes_the_place_of_its_own_name():
+    n = namer(rec('b', 'Asda', brand='Asda'))
+    cafe = rec('c', 'Asda Cafe', lat=51.54015, brand='Asda')          # 17 m off
+    store = rec('s', 'Asda', lat=51.5404, brand='Asda')               # 44 m off
+    assert match(n, [rec('x', 'Asda')], [cafe, store])['x'][1]['ref'] == 's'

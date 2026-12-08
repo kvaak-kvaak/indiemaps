@@ -78,6 +78,18 @@ council boundary, and 187 of them move to Rochford and Castle Point.
   - Offline: Westminster 5 fewer wrong and 5 more found, Tower Hamlets 2
     fewer wrong, Basildon and Southend's key unchanged. Southend gains two
     right links: "Scent" at 96 Leigh Road and St Margaret's church.
+- **Build 26 (8 Dec), all 47 published, the first with the crawl:**
+  - **Places:** 118,071 pinned (+8,289) and 87,976 search only. The new
+    pins are mostly websites showing the place's own address.
+  - **Answer key:** 91.3% found; 1,411 wrong (1,451 before).
+    - By cause: 673 the key's own, 278 duplicates, 460 matcher.
+    - Without the key's own errors: 1 wrong in 60.
+  - **Geofabrik** refused prepare again; the second runner got the
+    extracts in 2 minutes.
+- **Since build 26:** among equally strong links, the place named exactly
+  as the register entry comes first ("Asda" to the Asda store, not Asda
+  Café).
+  - Offline on 7 areas: 15 more found, 11 fewer wrong.
 - **D16:** OSM's mapping alone pins a station. All 8 Southend stations
   and the central London tube stations were search only.
 - **Earlier on 7 Dec:**

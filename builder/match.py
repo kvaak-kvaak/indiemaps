@@ -263,6 +263,15 @@ class Near:
         return out
 
 
+def rank(x, rule, y, d):
+    """Order of candidate links: the stronger rule, then the same name as written, then the nearer.
+    A supermarket's own register entry ('Asda', 'Tesco Extra') belongs to the store of that name,
+    not to the café or pharmacy beside it whose name only adds a word (8 Dec: about half of the
+    wrong links outside the key's own errors were such store complexes)."""
+    same = fold(x['name'] or '').replace(' ', '') == fold(y['name'] or '').replace(' ', '')
+    return ORDER[rule], not same, d
+
+
 def unique_far(namer, x, by_key, xs_key, radius):
     """('equal-unique-far', y, metres) for a long, rare, non-chain name with exactly one twin among
     the ys within FAR_M and none among the xs, beyond radius; else None."""
@@ -295,7 +304,7 @@ def match(namer, xs, ys, radius=400, proposals=False):
         best = None
         for y, d in near(x, radius):
             rule = decide(namer, x, y, d)
-            if rule and (best is None or (ORDER[rule], d) < (ORDER[best[0]], best[2])):
+            if rule and (best is None or rank(x, rule, y, d) < rank(x, *best)):
                 best = (rule, y, d)
         # A unique twin of a rare name further out: taken when nothing near matched, or when only a
         # weaker rule did and the twin has x's own postcode. 'Payless' belongs to 'Payless Food
@@ -308,9 +317,10 @@ def match(namer, xs, ys, radius=400, proposals=False):
         if best:
             prop[x['ref']] = best
     taken = {}
+    by_ref = {x['ref']: x for x in xs}
     for xref, (rule, y, d) in prop.items():
         cur = taken.get(y['ref'])
-        if cur is None or (ORDER[rule], d) < (ORDER[cur[1]], cur[2]):
+        if cur is None or rank(by_ref[xref], rule, y, d) < rank(by_ref[cur[0]], cur[1], y, cur[2]):
             taken[y['ref']] = (xref, rule, d)
     links = {xref: v for xref, v in prop.items() if taken[v[1]['ref']][0] == xref}
     return (links, prop) if proposals else links
