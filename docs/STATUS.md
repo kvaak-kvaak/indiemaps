@@ -94,14 +94,16 @@ council boundary, and 187 of them move to Rochford and Castle Point.
   - Without the key's own errors: 1 wrong in 65.
 - **TA-KO:** its card is a Hackney named case now: pinned, with hours and
   the menu link from its own website. Hackney's three cases pass.
-- **Street and postcode search** waits on an app decision.
-  - **The problem:** both apps take every row of the search database for a
-    venue.
-    - Android's category buttons match keywords inside names, so Park
-      Road and the Gardens would show under Parks.
-    - Sailfish keeps bus-stop icons clear of those rows.
-  - **Proposed:** a separate names table, plus a small search change in
-    each app.
+- **Street and postcode search (D17, agreed 8 Dec):** OS Open Names roads
+  and settlements and Code-Point Open postcodes, in a `names` table of
+  their own in each area's search database.
+  - **Builder:** prepare downloads both files once per OS release (about
+    120 MB); each area keeps the names inside its boundary. Named cases:
+    Hamlet Court Road, SS0 7LP and Leigh-on-Sea in Southend; Stoke
+    Newington High Street and N16 7PL in Hackney.
+  - **Apps (uncommitted):** Android and Sailfish search the new table and
+    show a hit as a map move, after the venues. Older search files have
+    no such table, and the apps carry on without it.
 - **D16:** OSM's mapping alone pins a station. All 8 Southend stations
   and the central London tube stations were search only.
 - **Earlier on 7 Dec:**
@@ -113,8 +115,6 @@ council boundary, and 187 of them move to Rochford and Castle Point.
   - OSM's own duplicate nodes merge (Byron, Gymkhana).
 
 **Open questions for you:**
-- **Street and postcode search:** a separate names table plus a small
-  search change in both apps (uncommitted, as before)?
 - **D16:** stations now pin on OSM's mapping alone. Overrule it if you
   disagree.
 - **Positions:** about an hour on the pairs over 25 m, in each build's

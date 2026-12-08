@@ -1,7 +1,8 @@
 name: build
 # Runs on pushes to the builder branch while it is not the default branch;
 # manual and scheduled runs need it on the default branch (decision D9).
-#   prepare  national downloads once per run: AllThePlaces, Companies House, Geofabrik extracts
+#   prepare  national downloads once per run: AllThePlaces, Companies House, Geofabrik extracts,
+#            OS Open Names and Code-Point Open (once per OS release)
 #   extracts only when prepare could not get an OSM extract: another runner tries
 #   area     one job per area in regions/build.yaml: fetch the rest, build, package
 #   publish  one release with every area that passed; the test manifest keeps the last good
@@ -28,6 +29,7 @@ jobs:
       areas: ${{ steps.plan.outputs.areas }}
       atp: ${{ steps.atp.outputs.run }}
       ch: ${{ steps.ch.outputs.date }}
+      os: ${{ steps.os.outputs.version }}
       osm_missing: ${{ steps.fetch.outputs.osm_missing }}
       osm_key: ${{ steps.fetch.outputs.osm_key }}
     steps:
@@ -51,6 +53,9 @@ jobs:
       - name: Newest Companies House snapshot
         id: ch
         run: echo "date=$(python -c 'from builder.sources.ch import latest; print(latest()[0])' 2>/dev/null || echo unknown)" >> "$GITHUB_OUTPUT"
+      - name: Newest OS Open Names and Code-Point Open
+        id: os
+        run: echo "version=$(python -c 'from builder.sources.osnames import latest; print(latest())' 2>/dev/null || echo unknown)" >> "$GITHUB_OUTPUT"
       - name: National AllThePlaces file, once per run
         uses: actions/cache@v4
         with:
@@ -61,6 +66,11 @@ jobs:
         with:
           path: cache/ch/GB-*.parquet
           key: ch-v2-GB-${{ steps.ch.outputs.date }}
+      - name: National streets, places and postcodes, once per OS release
+        uses: actions/cache@v4
+        with:
+          path: cache/os/GB-*.parquet
+          key: os-names-v1-${{ steps.os.outputs.version }}
       - name: OSM extracts, last good kept for fallback
         id: osm
         uses: actions/cache/restore@v4
@@ -144,6 +154,12 @@ jobs:
         with:
           path: cache/ch/GB-*.parquet
           key: ch-v2-GB-${{ needs.prepare.outputs.ch }}
+      - name: Streets, places and postcodes as prepare left them; never downloaded here
+        uses: actions/cache/restore@v4
+        with:
+          path: cache/os/GB-*.parquet
+          key: os-names-v1-${{ needs.prepare.outputs.os }}
+          restore-keys: os-names-v1-
       - name: OSM extracts as prepare (or the retry) left them; never downloaded here
         uses: actions/cache/restore@v4
         with:
@@ -172,6 +188,7 @@ jobs:
       - name: Fetch, build and package
         env:
           OSM_EXTRACTS_SHARED: '1'
+          OS_NAMES_SHARED: '1'
           # A commit message containing [overpass] tests the OSM fallback.
           OSM_VIA: ${{ contains(github.event.head_commit.message, '[overpass]') && 'overpass' || '' }}
         run: |

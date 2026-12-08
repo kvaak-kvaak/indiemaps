@@ -3,4 +3,5 @@ pyarrow>=17
 shapely>=2.0
 rapidfuzz>=3.9
 pyyaml>=6
+pyproj>=3.6
 pytest>=8

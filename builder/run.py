@@ -17,7 +17,7 @@ import yaml
 
 from builder import assemble, package, report, specimens
 from builder.common import read_rows, write_json
-from builder.sources import atp, ch, fsa, osm, overture, site
+from builder.sources import atp, ch, fsa, osm, osnames, overture, site
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = {'osm': osm, 'atp': atp, 'overture': overture, 'fsa': fsa, 'ch': ch, 'site': site}
@@ -36,6 +36,13 @@ def fetch(region, cache, inputs):
             if name in REQUIRED:
                 write_json(snaps, inputs / 'snapshots.json')
                 raise
+    # Streets, places and postcodes: for the search database only, not a source of places.
+    try:
+        snaps['names'] = osnames.fetch(region, cache, inputs)
+        print(f'names: {snaps["names"]["rows"]} rows', flush=True)
+    except Exception as e:
+        traceback.print_exc()
+        snaps['names'] = dict(source='names', error=f'{type(e).__name__}: {e}')
     write_json(snaps, inputs / 'snapshots.json')
     return snaps
 
@@ -62,7 +69,9 @@ def main():
     places, audit, stats, namer = assemble.build(region, rows, as_of, region.get('overture_min_confidence', 0.77), decisions,
                                                  brand_hosts=hosts)
     key = assemble.answer_key(namer, rows, places)
-    cases = specimens.run(region['id'], places)
+    # None: inputs saved before names were fetched (an offline rebuild of an older build).
+    names = None if 'names' not in snaps else [] if 'error' in snaps['names'] else osnames.read(inputs / 'names.parquet')
+    cases = specimens.run(region['id'], places, names)
     pos, review = report.positions(places)
     s = report.summary(region, snaps, stats, places, audit, key, cases, pos)
     out = a.out
@@ -86,10 +95,12 @@ def main():
     if a.package:
         # Android reads rev as a signed 32-bit int.
         rev = int(os.environ.get('GITHUB_RUN_NUMBER', 0)) * 1000 + int(os.environ.get('GITHUB_RUN_ATTEMPT', 1))
-        entry, pstats = package.export(region, places, out / 'app', rev, a.package)
-        write_json(dict(status='new-builder-test', regions=[entry],
-                        attribution='OpenStreetMap contributors (ODbL); Overture Maps Foundation (CDLA-Permissive-2.0); '
-                                    'AllThePlaces (CC0); Food Standards Agency (OGL); Companies House (OGL)'), out / 'app' / 'manifest.json')
+        entry, pstats = package.export(region, places, out / 'app', rev, a.package, names or [])
+        attribution = ('OpenStreetMap contributors (ODbL); Overture Maps Foundation (CDLA-Permissive-2.0); '
+                       'AllThePlaces (CC0); Food Standards Agency (OGL); Companies House (OGL)')
+        if names:
+            attribution += '; ' + osnames.ATTRIBUTION.format(y=as_of.year)
+        write_json(dict(status='new-builder-test', regions=[entry], attribution=attribution), out / 'app' / 'manifest.json')
         s['package'] = pstats
         write_json(s, out / 'report.json')
     print(report.markdown(s, key))

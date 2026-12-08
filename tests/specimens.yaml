@@ -49,6 +49,15 @@ southend:
   - id: halfway-house-trio
     why: Three records named Halfway House; the handoff case needs re-reading before it can be pinned.
     pending: step 1 report (needs the case details)
+  - id: street-hamlet-court-road
+    why: Streets are searchable (OS Open Names), apart from the venues on them.
+    name_search: {finds: Hamlet Court Road, kind: road, queries: [hamlet court road, hamlet court, hamlet c]}
+  - id: postcode-ss0-7lp
+    why: Postcodes are searchable (Code-Point Open), written with or without the space.
+    name_search: {finds: SS0 7LP, kind: postcode, queries: [SS0 7LP, ss07lp, ss0 7l]}
+  - id: place-leigh-on-sea
+    why: Towns and suburbs are searchable by name, with or without the hyphens.
+    name_search: {finds: Leigh-on-Sea, queries: [leigh-on-sea, leigh on sea, leighonsea]}
 
 hackney:
   - id: tako-alias
@@ -62,6 +71,12 @@ hackney:
     separate:
       - {name: '', address: 392 kingsland road}
       - {name: '', address: 418 kingsland road}
+  - id: street-stoke-newington-high-street
+    why: Streets are searchable (OS Open Names).
+    name_search: {finds: Stoke Newington High Street, kind: road, queries: [stoke newington high street, stoke newington high]}
+  - id: postcode-n16-7pl
+    why: TA-KO's postcode finds its spot, with or without the space.
+    name_search: {finds: N16 7PL, kind: postcode, queries: [N16 7PL, n167pl]}
 
 helsinki:
   - id: marski-sokos-torni-citybox

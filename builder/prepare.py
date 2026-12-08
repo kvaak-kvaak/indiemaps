@@ -1,7 +1,7 @@
 """The build workflow's shared steps around the per-area jobs.
 
   python -m builder.prepare plan [--list crawl]       # areas=[...] for the job matrix
-  python -m builder.prepare fetch --cache cache       # national downloads, once per run (Actions only)
+  python -m builder.prepare fetch --cache cache       # national downloads, once per run or release (Actions only)
   python -m builder.prepare extracts --cache cache    # OSM extracts the fetch job could not get, on another runner
   python -m builder.prepare publish --built built --previous prev/manifest.json --out release --tag build-N
 
@@ -37,7 +37,7 @@ def plan(which='build'):
 
 def fetch(cache):
     from builder.common import actions_only
-    from builder.sources import atp, ch, osm
+    from builder.sources import atp, ch, osm, osnames
     actions_only()
     areas = json.loads(os.environ['AREAS'])
     regions = [json.loads((REGIONS / f'{a}.json').read_text()) for a in areas]
@@ -45,7 +45,8 @@ def fetch(cache):
     countries = sorted({r['country'] for r in regions})
     # Each step may fail on its own; the area jobs then fetch or fall back for themselves.
     for what, step in [*((f'AllThePlaces {c}', lambda c=c: atp.national(cache, c)) for c in countries),
-                       ('Companies House', lambda: ch.national(cache) if 'GB' in countries else None)]:
+                       ('Companies House', lambda: ch.national(cache) if 'GB' in countries else None),
+                       ('OS names and postcodes', lambda: osnames.national(cache) if 'GB' in countries else None)]:
         try:
             print(what, step(), flush=True)
         except Exception:

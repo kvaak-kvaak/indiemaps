@@ -163,7 +163,8 @@ lost compared with today. Then:
 - **FSA:** 33 London authorities, Essex's 12 districts and Thurrock, and the answer key per
   area.
 - **Search:** OS Open Names streets and Code-Point postcodes go into the
-  per-area search database.
+  per-area search database, in a table of their own (D17), plus towns
+  and suburbs.
 - **TA-KO specimen:** the alias, the card and the menu link from the
   crawler.
 

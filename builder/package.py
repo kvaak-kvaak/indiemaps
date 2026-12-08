@@ -2,7 +2,8 @@
 
   <region>.pmtiles            layer 'places': map pins (status open)
   <region>-details.db.gz      indiemaps-place-details-v1: card details for open and unknown places
-  <region>-search.db.gz       indiemaps-search-v1: FTS4 over the same records
+  <region>-search.db.gz       indiemaps-search-v1: FTS4 over the same records, and apart from them
+                              the streets, places and postcodes (names, names_search; D17)
   manifest.json               Vela-style regions[] entry with hashes
 
 Closed places are left out. Unknown status is searchable but not pinned
@@ -159,7 +160,18 @@ def search_words(r):
     return fold(words) + ' ' + fold(r['name']).replace(' ', '')
 
 
-def search_db(records, path, build_id):
+def name_words(n):
+    """The words a street, place or postcode is found by: its name as written, without apostrophes
+    ('St Marys'), its other-language name, and without spaces ('ss07lp', 'leighonsea')."""
+    plain = n['name'].replace("'", '').replace('\u2019', '')
+    words = dict.fromkeys(x for x in (fold(n['name']), fold(plain), fold(n.get('alt') or ''), fold(plain).replace(' ', '')) if x)
+    return ' '.join(words)
+
+
+def search_db(records, path, build_id, names=()):
+    """Venues in places/search. Streets, places and postcodes in names/names_search, a table of their
+    own: today's apps read every row of places as a venue, and Android's category buttons match words
+    in its names (Park Road would show under Parks)."""
     path.unlink(missing_ok=True)
     db = sqlite3.connect(path)
     db.execute('CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
@@ -170,13 +182,19 @@ def search_db(records, path, build_id):
         cur = db.execute('INSERT INTO places VALUES (?,?,?,?,?,?,?)', (r['id'], r['name'], r['category'], r['position']['lat'],
                                                                      r['position']['lng'], f.get('address', ''), f.get('postcode', '')))
         db.execute('INSERT INTO search(docid,words) VALUES (?,?)', (cur.lastrowid, search_words(r)))
-    for k, v in dict(schema='indiemaps-search-v1', build_id=build_id, records=str(len(records))).items():
+    db.execute('CREATE TABLE names(id TEXT PRIMARY KEY,name TEXT,kind TEXT,context TEXT,lat REAL,lon REAL)')
+    db.execute("CREATE VIRTUAL TABLE names_search USING fts4(words, tokenize=unicode61, prefix='2,3,4')")
+    for n in sorted(names, key=lambda n: n['ref']):
+        cur = db.execute('INSERT INTO names VALUES (?,?,?,?,?,?)', (n['ref'], n['name'], n['kind'], n['context'], n['lat'], n['lon']))
+        db.execute('INSERT INTO names_search(docid,words) VALUES (?,?)', (cur.lastrowid, name_words(n)))
+    for k, v in dict(schema='indiemaps-search-v1', build_id=build_id, records=str(len(records)), names=str(len(names))).items():
         db.execute('INSERT INTO metadata VALUES (?,?)', (k, v))
     db.execute("INSERT INTO search(search) VALUES ('optimize')")
+    db.execute("INSERT INTO names_search(names_search) VALUES ('optimize')")
     db.commit()
     assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
     db.close()
-    return dict(schema='indiemaps-search-v1', build_id=build_id, records=len(records), **gz(path))
+    return dict(schema='indiemaps-search-v1', build_id=build_id, records=len(records), names=len(names), **gz(path))
 
 
 def pmtiles(features, path):
@@ -215,22 +233,24 @@ def pmtiles(features, path):
                 max_error_m=round(worst, 2))
 
 
-def export(region, places, out, rev, base_url):
+def export(region, places, out, rev, base_url, names=()):
     """Write the app files for one region; returns the manifest entry."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     kept = [p for p in places if p['in_region'] and browse(p)]
     records = [details(p) for p in kept]
-    build_id = hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest()[:16]
+    body = json.dumps(records, sort_keys=True) + (json.dumps(sorted(names, key=lambda n: n['ref']), sort_keys=True) if names else '')
+    build_id = hashlib.sha256(body.encode()).hexdigest()[:16]
     rid = region['id']
     entry = dict(id=f'indiemaps-{rid}-test', name=f"IndieMaps {region['name']} (new builder test)",
                  bbox=region['bbox'], rev=rev, build_id=build_id)
     det = details_db(records, out / f'{rid}-details.db', build_id)
-    sea = search_db(records, out / f'{rid}-search.db', build_id)
+    sea = search_db(records, out / f'{rid}-search.db', build_id, names)
     entry['details'] = dict(det, url=base_url + det['file'])
     entry['search'] = dict(sea, url=base_url + sea['file'])
     pins = rank([feature(p) for p in kept if browse(p) == 'map'])
     if shutil.which('tippecanoe'):
         t = pmtiles(pins, out / f'{rid}.pmtiles')
         entry.update(url=base_url + t['file'], sizeMb=round(t['bytes'] / 1e6, 3), sha256=t['sha256'], pins=t['features'])
-    return entry, dict(records=len(records), pins=len(pins), by_browse=dict(collections.Counter(browse(p) for p in kept)))
+    return entry, dict(records=len(records), pins=len(pins), by_browse=dict(collections.Counter(browse(p) for p in kept)),
+                       names=dict(collections.Counter(n['kind'] for n in names)))

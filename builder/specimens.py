@@ -30,7 +30,7 @@ def select(places, sel):
     return out
 
 
-def check(case, places):
+def check(case, places, names=None):
     if 'pending' in case:
         return 'pending', case['pending']
     if 'separate' in case:
@@ -96,8 +96,24 @@ def check(case, places):
         if not any(want in fold(n) for n, _ in index):
             return 'not_found', f'no searchable place named {want!r}'
         return ('fail', f'not found by {missed}') if missed else ('pass', f"found by all {len(case['search']['queries'])} queries")
+    if 'name_search' in case:
+        # Streets, places and postcodes, searched the way the apps search venues: every word of the query
+        # starts a word of the name's search words. A GB area without names failed to get them.
+        from builder import package
+        c = case['name_search']
+        if names is None:
+            return 'not_found', 'these inputs were saved before names were fetched'
+        if not names:
+            return 'fail', 'no streets, places or postcodes in this area'
+        want = fold(c['finds'])
+        index = [(n, package.name_words(n).split()) for n in names if not c.get('kind') or n['kind'] == c['kind']]
+        if not any(fold(n['name']) == want for n, _ in index):
+            return 'fail', f"no {c.get('kind', 'name')} {c['finds']!r} in this area"
+        missed = [q for q in c['queries'] if not any(fold(n['name']) == want for n, words in index
+                                                     if all(any(w.startswith(t) for w in words) for t in fold(q).split()))]
+        return ('fail', f'not found by {missed}') if missed else ('pass', f"{c['finds']}: found by all {len(c['queries'])} queries")
     return 'fail', 'unknown check'
 
 
-def run(region, places):
-    return [dict(id=c['id'], why=c['why'], status=s, detail=d) for c in load(region) for s, d in [check(c, places)]]
+def run(region, places, names=None):
+    return [dict(id=c['id'], why=c['why'], status=s, detail=d) for c in load(region) for s, d in [check(c, places, names)]]

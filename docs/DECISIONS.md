@@ -216,3 +216,24 @@ user to overrule.
   to the station any more either: a station, air terminal, shopping
   centre or market is the target of an equal name only. "Gail's
   Liverpool Street Station" isn't Liverpool Street station.
+
+**D17 (8 Dec 2026). Streets, places and postcodes go in a table of their
+own in the search database.** Agreed with the user.
+- **What:** OS Open Names roads and settlements (towns, villages,
+  suburbs) and Code-Point Open postcode units, in `names` and
+  `names_search` beside `places` and `search`. The schema stays
+  `indiemaps-search-v1`: the change only adds tables.
+- **Why apart:** both apps take every row of `places` for a venue.
+  - Android's category buttons match words inside names, so Park Road
+    would show under Parks.
+  - Sailfish keeps bus-stop icons clear of those rows.
+  - Apps built before 8 Dec simply don't see the new table.
+- **Who does what:** the builder cuts each area's names and indexes
+  them; the apps do the searching and show a name as a map move, not a
+  venue card.
+- **Free:** Ordnance Survey's open data (OGL), from the OS Downloads
+  API on Actions, once per OS release. The attribution is in the
+  manifest.
+- **Search only:** a name is never a pin, evidence or a match for a
+  venue.
+
