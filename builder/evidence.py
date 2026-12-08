@@ -12,6 +12,14 @@ BRIGHTQUERY_WEIGHT = 0.0
 CAPS = {'register_delisted', 'website_says_closed', 'brand_unlisted'}
 
 
+INFRASTRUCTURE = {'railway': {'station', 'halt'}, 'public_transport': {'station'}, 'aeroway': {'aerodrome', 'terminal'}}
+
+
+def infrastructure(tags):
+    """A transport station or airport: OSM's mapping alone pins it (D16)."""
+    return any((tags or {}).get(k) in vals for k, vals in INFRASTRUCTURE.items())
+
+
 def age_days(date, as_of):
     try:
         return (as_of - datetime.date.fromisoformat(str(date)[:10])).days
@@ -28,6 +36,9 @@ def item(m, as_of):
         # The user's Fresh rule (7 Dec): OSM alone pins a place only if the feature was touched in the
         # last 6 months. Older edits still count, enough with any other evidence but not alone.
         weight = 0.35 if age is None or age > 730 else 0.6 if age <= OSM_TOUCHED_DAYS else 0.45
+        if infrastructure(m.get('tags')):
+            # D16 (8 Dec): a station doesn't close like a shop, and OSM deletes demolished ones.
+            return dict(source=src, ref=m['ref'], kind='mapped_infrastructure', date=date, weight=0.6)
         return dict(source=src, ref=m['ref'], kind='mapped', date=date, weight=weight)
     if src == 'atp':
         return dict(source=src, ref=m['ref'], kind='listed_by_brand', date=date,

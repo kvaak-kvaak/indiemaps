@@ -80,9 +80,12 @@ def markdown(s, key):
     lines += ['', '## Answer key (OSM fhrs:id, matcher alone)', '',
               f"- Pairs {k['pairs']}: found {k['found']}, wrong {k['wrong']}, missed {k['missed']} "
               f"({k['missed_names_unrelated']} of them with unrelated names, likely stale ids).",
-              f"- Recall {k['recall']}, precision {k['precision']}. OSM ids not in the register: {k['stale_ids']}.", '']
+              f"- Recall {k['recall']}, precision {k['precision']}. OSM ids not in the register: {k['stale_ids']}.",
+              f"- Wrong links by cause: {k.get('wrong_by_cause', {})} (key: OSM's id is on a venue of another "
+              "name; duplicate: the link found a second place of the expected venue).", '']
     if key.get('wrong_examples'):
-        lines += ['Wrong links:', ''] + [f"- {w['fsa_name']} → {w['got_name']} ({w['rule']}, {w['metres']} m); expected {w['expected']}" for w in key['wrong_examples'][:15]] + ['']
+        lines += ['Wrong links:', ''] + [f"- [{w.get('cause', '')}] {w['fsa_name']} → {w['got_name']} ({w['rule']}, {w['metres']} m); "
+                                         f"expected {w.get('expected_name', '')} ({w['expected']})" for w in key['wrong_examples'][:15]] + ['']
     lines += ['## Named cases', '', '| Case | Result | Detail |', '|---|---|---|']
     lines += [f"| {c['id']} | {c['status']} | {c['detail']} |" for c in s['specimen_results']]
     lines += ['', '## Positions against OSM', '', '| Source | Pairs | Median m | 90th pct m | > 25 m | > 100 m |', '|---|---|---|---|---|---|']

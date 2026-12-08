@@ -125,9 +125,7 @@ def twins(a, b):
     of one business (Oliver Spencer at 58 and 62 Lamb's Conduit Street, an agent's sales and
     lettings offices) differ in a number, a phone, a website, a register id or a floor. Two nodes
     added in one sitting (ids close together) were put there on purpose: Southend's 'Vape Shop' and
-    'Vape Store'. And the names must be the same, not just alike."""
-    if fold(a['name'] or '').replace(' ', '') != fold(b['name'] or '').replace(' ', ''):
-        return False
+    'Vape Store'. The names share their name key ('Hazev', 'Hazev Restaurant')."""
     if abs(int(a['ref'][5:]) - int(b['ref'][5:])) < MAPPED_TOGETHER:
         return False
     if C.kind_conflict(C.kind(a.get('tags')), C.kind(b.get('tags'))):
@@ -507,7 +505,7 @@ def place_cand(p):
     f = {k: v['value'] for k, v in p['fields'].items()}
     return dict(ref=p['id'], name=p['name'], brand=f.get('brand'), lat=p['position']['lat'], lon=p['position']['lon'],
                 pc=postcode(f.get('postcode')) or postcode(f.get('address')), addr=addr_key(f.get('address')),
-                veto=vetoed(p['tags']), kind=C.kind(p['tags']))
+                veto=vetoed(p['tags']), host=C.host(p['tags']), kind=C.kind(p['tags']))
 
 
 def answer_key(namer, rows, places):
@@ -534,11 +532,27 @@ def answer_key(namer, rows, places):
     # A key pair whose names share nothing is likely a stale or reused id, not a matcher miss.
     names = {r['ref']: r['name'] for r in osm}
     unrelated = [m for m in missed if not namer.compare(m['fsa_name'], names[m['expected']])[0]]
+    place_of = {r: p for p in places for r in p['refs']}
+    for w in wrong:
+        w['expected_name'] = names[w['expected']]
+        w['cause'] = wrong_cause(namer, w, place_of.get(w['expected']))
     return dict(pairs=len(key), found=found, wrong=len(wrong), missed=len(missed),
                 missed_names_unrelated=len(unrelated),
+                wrong_by_cause=dict(collections.Counter(w['cause'] for w in wrong)),
                 recall=round(found / len(key), 4) if key else None,
                 precision=round(found / (found + len(wrong)), 4) if found + len(wrong) else None,
                 stale_ids=len(stale), wrong_examples=wrong[:40], missed_examples=missed[:40], stale_examples=stale[:40])
+
+
+def wrong_cause(namer, w, expected_place):
+    """Why a link missed the key: 'key' when OSM's register id sits on a venue of another name (the
+    key's error, like missed_names_unrelated); 'duplicate' when the link landed on a second place of
+    the expected venue (two pins for one venue); else 'matcher'."""
+    if not namer.compare(w['fsa_name'], w['expected_name'])[0]:
+        return 'key'
+    if expected_place and namer.compare(expected_place['name'], w['got_name'])[0] == 'equal':
+        return 'duplicate'
+    return 'matcher'
 
 
 def name_index(places):

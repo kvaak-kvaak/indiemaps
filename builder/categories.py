@@ -19,6 +19,10 @@ NOT_VENUE = {
 VETO = {'amenity': {'school', 'kindergarten', 'college', 'university', 'childcare'},
         'leisure': {'park', 'pitch', 'playground', 'nature_reserve', 'garden', 'common'}}
 STATION = {('railway', 'station'), ('railway', 'halt')}
+# A station, terminal, shopping centre or market lends its name to the shops inside it ('Gail's
+# Liverpool Street Station' is not the station): it is the target of an equal name only.
+HOST = {'railway': {'station', 'halt'}, 'public_transport': {'station'}, 'aeroway': {'terminal', 'aerodrome'},
+        'shop': {'mall'}, 'amenity': {'marketplace'}}
 
 
 def primary(tags):
@@ -71,6 +75,15 @@ def lifecycle(tags):
 
 def vetoed(tags):
     return any(tags.get(k) in vals for k, vals in VETO.items())
+
+
+HOST_OVERTURE = {'train_station', 'railway_station', 'metro_station', 'light_rail_and_subway_stations', 'bus_station',
+                 'airport', 'airport_terminal', 'shopping_mall', 'shopping_center', 'public_market', 'farmers_market'}
+
+
+def host(tags):
+    t = tags or {}
+    return any(t.get(k) in vals for k, vals in HOST.items()) or t.get('overture:category') in HOST_OVERTURE
 
 
 # Overture taxonomy primary category -> OSM tags. Unlisted categories keep

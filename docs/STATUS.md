@@ -1,6 +1,6 @@
 # Status
 
-7 December 2026. This file is overwritten, never appended.
+8 December 2026. This file is overwritten, never appended.
 
 **Live:**
 - **Phones:** they still read the Fresh preview from mid-October; Android
@@ -56,28 +56,41 @@ council boundary, and 187 of them move to Rochford and Castle Point.
   - one release carries every area that passed;
   - a held-back area keeps its last good manifest entry.
 - **The website crawl** also runs one job per area (`regions/crawl.yaml`).
-- **Build 23** (5 areas): Southend, Rochford, Castle Point and Westminster
-  published.
-  - Hackney failed: Geofabrik refused two runners and Overpass was down.
-    - A second runner now retries any extract prepare could not get.
-    - Area jobs never download extracts themselves.
-  - Westminster took 61 minutes.
-    - The matcher now looks beyond 150 m only for the same postcode or
-      address, which are the only links its rules allow there.
-    - Output is byte-identical; Westminster takes 4 minutes offline.
-- **Build 24:** all 47 areas built (Camden the slowest at 7 minutes).
-  Publishing failed: about 330 file uploads at once met GitHub's rate
-  limit. The reports now go in one `reports.zip`, and the files upload one
-  at a time.
-- **OSM's own duplicates:** two OSM nodes with one name within 15 m now
-  merge, unless a house number, phone, website, register id or floor tells
-  them apart, or they were added together. 28 such pairs in Westminster
-  (Byron, Gymkhana); none in Southend.
-- **The crawl** now covers all 47 areas, 60 minutes per area per run.
-- **London named cases:** the TA-KO search and the Kingsland Road pair are
-  now real checks in Hackney.
+- **Build 25 (7 Dec): all 47 areas published.** The test manifest lists
+  all 47.
+  - **Places:** 207,303, of which 109,782 are pinned and 96,091 are search
+    only.
+  - **Answer key:** 91.3% found (target 92%), 1 wrong in 31 (target about
+    1 in 140). Southend alone meets its targets.
+  - **Wrong links in London:** about half are the key's own errors: OSM's
+    register id sits on the venue that replaced the one the register
+    lists (Lucky Cat on Maze). The report now gives each wrong link a
+    cause: key, duplicate or matcher.
+  - **Hackney:** the TA-KO search and Kingsland Road cases pass.
+- **Crawl run 5:** all 47 areas in 1 h 51 min. Westminster has 1,292
+  sites left for the next run. Build 25 ran alongside it, so it didn't
+  use this crawl yet.
+- **Matcher fixes since build 25 (8 Dec):**
+  - stations, air terminals, malls and markets link only to equal names
+    ("Gail's Liverpool Street Station" had become the station);
+  - a far equal name no longer beats a near match, unless only a weaker
+    rule matched near and the far one has the same postcode.
+  - Offline: Westminster 5 fewer wrong and 5 more found, Tower Hamlets 2
+    fewer wrong, Basildon and Southend's key unchanged. Southend gains two
+    right links: "Scent" at 96 Leigh Road and St Margaret's church.
+- **D16:** OSM's mapping alone pins a station. All 8 Southend stations
+  and the central London tube stations were search only.
+- **Earlier on 7 Dec:**
+  - Westminster's build went from 61 minutes to 4, with byte-identical
+    output.
+  - Geofabrik extracts are fetched once and shared; a second runner
+    retries.
+  - Publishing uploads one file at a time.
+  - OSM's own duplicate nodes merge (Byron, Gymkhana).
 
 **Open questions for you:**
+- **D16:** stations now pin on OSM's mapping alone. Overrule it if you
+  disagree.
 - **Positions:** about an hour on the pairs over 25 m, in each build's
   `reports.zip` (`<area>/positions-review.csv`).
 - **Answer-key entries:** the wrong links left (Pebbles One, Pavillion

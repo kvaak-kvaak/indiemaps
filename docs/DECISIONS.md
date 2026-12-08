@@ -202,3 +202,17 @@ Dates: `ROADMAP.md`.
 - **Measured offline** on build 20's inputs with Fresh's saved September
   extract: 22 places move from search-only to pinned; nothing else
   changes. Answer key, named cases and presence labels are unchanged.
+
+**D16 (8 Dec 2026). OSM's mapping alone pins a station.** Open for the
+user to overrule.
+- **Covers:** railway stations and halts, public transport stations,
+  airports and air terminals.
+- **Why:** they don't close like businesses, and OSM deletes demolished
+  ones. Under D13 they needed an OSM edit in the last 6 months, so most
+  were search only, though the app files give them a landmark pin:
+  - all 8 of Southend's stations;
+  - Westminster, Pimlico and Paddington tube stations.
+- **Not covered:** a station's shops and cafés. Their names don't link
+  to the station any more either: a station, air terminal, shopping
+  centre or market is the target of an equal name only. "Gail's
+  Liverpool Street Station" isn't Liverpool Street station.

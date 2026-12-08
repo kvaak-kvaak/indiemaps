@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGIONS = ROOT / 'regions'
-REPORT_FILES = ('report.md', 'report.json', 'positions-review.csv', 'positions-review.geojson')
+REPORT_FILES = ('report.md', 'report.json', 'answer-key.json', 'positions-review.csv', 'positions-review.geojson')
 
 
 def plan(which='build'):

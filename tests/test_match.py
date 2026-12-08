@@ -73,3 +73,22 @@ def test_far_candidates_come_from_the_postcode_and_address_indexes():
     for y in (by_pc, by_addr):
         assert match(n, [x], [y, neither]) == {'x': ('equal', y, match(n, [x], [y])['x'][2])}
     assert match(n, [x], [neither]) == {}
+
+
+def test_a_station_or_market_is_the_target_of_an_equal_name_only():
+    n = namer()
+    station = rec('s', 'Liverpool Street', lat=51.5401)
+    station['host'] = True
+    assert decide(n, rec('g', "Gail's Liverpool Street Station"), station, 20) is None
+    assert decide(n, rec('o', 'Liverpool Street'), station, 20) == 'equal'
+
+
+def test_a_far_twin_wins_over_a_weaker_near_match_only_with_the_same_postcode():
+    n = namer()
+    near_cafe = rec('c', 'The Acorn Cafe at Green Barn Farm', lat=51.5401, pc='SS129JR')
+    far_shop = rec('f', 'The Green Barn Farm Shop', lat=51.5480, pc='SS129JR')         # about 880 m off
+    x = rec('x', 'The Green Barn Farm Shop', pc='SS129JR')
+    assert match(n, [x], [near_cafe, far_shop])['x'][1]['ref'] == 'f'
+    express = rec('e', 'Payless Food Express', lat=51.5401)
+    far_payless = rec('p', 'Payless', lat=51.5580)
+    assert match(n, [rec('x', 'Payless')], [express, far_payless])['x'][1]['ref'] == 'e'

@@ -249,3 +249,13 @@ def test_osm_node_twins_merge_unless_something_tells_them_apart():
     shop62 = dict(bare, ref='osm:n9549942992', name='Oliver Spencer', tags={'shop': 'clothes', 'addr:housenumber': '62'})
     rows = [shop58, shop62]
     assert osm_duplicates(Namer(rows), rows) == {}
+
+
+def test_osm_mapping_alone_pins_a_station():
+    import datetime
+    from builder import evidence
+    old = dict(source='osm', ref='osm:n6733461093', extra={}, source_date='2019-05-01',
+               tags={'railway': 'station', 'public_transport': 'station', 'name': 'Southend Central'})
+    assert evidence.item(old, datetime.date(2026, 12, 8))['weight'] == 0.6
+    shop = dict(old, tags={'shop': 'bakery'})
+    assert evidence.item(shop, datetime.date(2026, 12, 8))['weight'] == 0.35

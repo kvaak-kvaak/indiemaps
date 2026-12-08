@@ -23,7 +23,7 @@ import re
 
 from rapidfuzz.distance import JaroWinkler, Levenshtein
 
-from builder.categories import kind, kind_conflict, vetoed
+from builder.categories import host, kind, kind_conflict, vetoed
 from builder.common import Grid, addr_key, fold, hav, postcode
 
 SAME_SPOT_M = 15
@@ -101,7 +101,8 @@ def cand(r):
     """A source row as a match candidate."""
     return dict(ref=r['ref'], name=r['name'], brand=r.get('brand'), lat=r['lat'], lon=r['lon'],
                 pc=postcode(r.get('postcode')) or postcode(r.get('address')),
-                addr=addr_key(r.get('address')), veto=vetoed(r.get('tags') or {}), kind=kind(r.get('tags')))
+                addr=addr_key(r.get('address')), veto=vetoed(r.get('tags') or {}), host=host(r.get('tags')),
+                kind=kind(r.get('tags')))
 
 
 class Namer:
@@ -207,6 +208,8 @@ def decide(namer, x, y, d):
     if d > LOCAL_M and not (pc_same or addr_same):
         return None     # every rule below needs this; match() leaves such pairs out unasked
     rel, info = namer.compare(x['name'], y['name'])
+    if y.get('host') and not x.get('host') and rel != 'equal':
+        return None
     # Same brand and the same kind of business, at the same street address ('Premier' at SOS
     # Convenience Store) or on the same spot ('Harvester' 17 m from The Shorehouse, brand Harvester).
     if y.get('brand') and ((addr_same and d <= 150) or d <= BRAND_SPOT_M) \
@@ -260,6 +263,23 @@ class Near:
         return out
 
 
+def unique_far(namer, x, by_key, xs_key, radius):
+    """('equal-unique-far', y, metres) for a long, rare, non-chain name with exactly one twin among
+    the ys within FAR_M and none among the xs, beyond radius; else None."""
+    c = namer.key(x['name'])
+    if len(c) < 5 or namer.is_brand(x['name']) or sum(namer.idf(t) for t in namer.toks(x['name'])) < INFO_MIN:
+        return None
+    far = [(y, hav(x['lat'], x['lon'], y['lat'], y['lon'])) for y in by_key.get(c, ())]
+    far = [(y, d) for y, d in far if d <= FAR_M]
+    twins = [o for o in xs_key[c] if hav(o['lat'], o['lon'], x['lat'], x['lon']) <= FAR_M]
+    if len(far) != 1 or len(twins) != 1 or far[0][1] <= radius or far[0][0].get('veto'):
+        return None
+    y, d = far[0]
+    if x.get('pc') and y.get('pc') and x['pc'][:-3] != y['pc'][:-3]:
+        return None
+    return ('equal-unique-far', y, d)
+
+
 def match(namer, xs, ys, radius=400, proposals=False):
     """1:1 links {x ref: (rule, y, metres)}: each x takes its best y, each y keeps its best x.
     With proposals=True also returns every x's best y before the 1:1 step."""
@@ -272,21 +292,19 @@ def match(namer, xs, ys, radius=400, proposals=False):
         xs_key[namer.key(x['name'])].append(x)
     prop = {}
     for x in xs:
-        c = namer.key(x['name'])
-        if len(c) >= 5 and not namer.is_brand(x['name']) and sum(namer.idf(t) for t in namer.toks(x['name'])) >= INFO_MIN:
-            far = [(y, hav(x['lat'], x['lon'], y['lat'], y['lon'])) for y in by_key.get(c, ())]
-            far = [(y, d) for y, d in far if d <= FAR_M]
-            twins = [o for o in xs_key[c] if hav(o['lat'], o['lon'], x['lat'], x['lon']) <= FAR_M]
-            if len(far) == 1 and len(twins) == 1 and far[0][1] > radius and not far[0][0].get('veto'):
-                y, d = far[0]
-                if not (x.get('pc') and y.get('pc') and x['pc'][:-3] != y['pc'][:-3]):
-                    prop[x['ref']] = ('equal-unique-far', y, d)
-                    continue
         best = None
         for y, d in near(x, radius):
             rule = decide(namer, x, y, d)
             if rule and (best is None or (ORDER[rule], d) < (ORDER[best[0]], best[2])):
                 best = (rule, y, d)
+        # A unique twin of a rare name further out: taken when nothing near matched, or when only a
+        # weaker rule did and the twin has x's own postcode. 'Payless' belongs to 'Payless Food
+        # Express' next door, not to a 'Payless' 2 km off; 'The Green Barn Farm Shop', registered at
+        # its rural postcode's centre, is the one 870 m off with that postcode, not 'The Acorn Café
+        # at Green Barn Farm' 16 m away (8 Dec).
+        far = unique_far(namer, x, by_key, xs_key, radius)
+        if far and (best is None or (ORDER[best[0]] > 0 and x.get('pc') and x['pc'] == far[1].get('pc'))):
+            best = far
         if best:
             prop[x['ref']] = best
     taken = {}
