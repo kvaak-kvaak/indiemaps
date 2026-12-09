@@ -104,6 +104,10 @@ council boundary, and 187 of them move to Rochford and Castle Point.
   - **Apps (uncommitted):** Android and Sailfish search the new table and
     show a hit as a map move, after the venues. Older search files have
     no such table, and the apps carry on without it.
+  - **Build 29 (8 Dec):** all 47 areas published with names: 85,331
+    streets, 227,815 postcodes and 1,600 towns, villages and suburbs
+    (Open Names 2026-10, Code-Point Open 2026-11). All five name cases
+    pass. Both apps compile with the change.
 - **D16:** OSM's mapping alone pins a station. All 8 Southend stations
   and the central London tube stations were search only.
 - **Earlier on 7 Dec:**
