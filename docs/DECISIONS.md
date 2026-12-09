@@ -239,3 +239,18 @@ own in the search database.** Agreed with the user.
 - **Search only:** a name is never a pin, evidence or a match for a
   venue.
 
+**D18 (9 Dec 2026). The builder runs by itself.** Agreed with the user.
+- **When:** a full build every Monday night; the website crawl on the 1st
+  of each month, for every listed area.
+- **Held back:** besides a failed source or named case, an area that got
+  clearly worse than its live version (10% fewer pins or venues in search,
+  20% fewer streets and postcodes) keeps its live version until someone
+  accepts the drop by hand.
+- **Alerts:** one GitHub issue per kind (build, crawl), updated by each
+  problem run and closed by a clean one.
+- **Releases:** the newest four `build-*` releases are kept, plus any the
+  manifest still uses; older ones are deleted by the build.
+- **Next:** each source falls back to its last good copy after three
+  failed tries, like OG and Fresh did, instead of holding the whole area
+  back. Then Finland (`FINLAND.md`), then Sweden and Norway.
+

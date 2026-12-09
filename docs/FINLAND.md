@@ -1,0 +1,88 @@
+# Finland: what Fresh and OG already have
+
+Checked 9 Dec 2026. Fresh's Finland work was very good, so the port reuses it
+instead of rebuilding it. Everything below is saved on GitHub unless marked
+local-only.
+
+## Code
+
+- **Fresh** (`kvaak-kvaak/indiemaps-alt`, `main` and `rescue/2026-12`):
+  - `pipeline/finland.py`: the Finland adapter. Exact supplied names and
+    aliases, numbered premises or bounded distance, suffix conflicts kept.
+    No FSA or Companies House rules, and no UK street parsing.
+  - `pipeline/finland_official.py`: official sources. Registries never
+    create positions. Raflaamo and Restel win the venue fields they
+    supply; other official sources fill gaps. Uses the user-approved
+    matches.
+  - `pipeline/finland_chains.py`: chain evidence, match-only.
+  - Tools: `fetch_s_etukortti_finland.py` (resumable municipality sweep,
+    one request at a time, stops on errors), `probe_finland_chain_locators.py`,
+    `map_finland_official.py`, `audit_finland_chains.py`,
+    `match_finland_address_only.py`, `acquire_helsinki.py` and the rest of
+    `tools/*finland*` and `tools/*helsinki*`.
+  - Tests: `tests/test_finland.py`, `test_finland_official.py`,
+    `test_finland_chains.py`.
+  - Workflows: `helsinki-sources.yml`, `helsinki-osm.yml`,
+    `helsinki-preview.yml`.
+  - Docs: `docs/helsinki-preview.md`.
+- **OG** (`kvaak-kvaak/indiemaps`, branch `og`, `scripts/pack/`):
+  - `chains_fi.py`: chain enrichment from Restel, Raflaamo, ABC,
+    S-Etukortti, the restaurant chains and the store locators. Match only:
+    an aging snapshot never creates a place.
+  - Fetchers: `fetch_restel.py` (WordPress API), `fetch_raflaamo.py`
+    (sitemap; 404s are closed venues), `fetch_abc.py` (one page holds every
+    station), `fetch_noho.py` (parked: no machine-readable list).
+  - `prh.py`: the PRH/YTJ trade register, the national database. Free,
+    keyless, CC BY 4.0, updated daily. No sole traders, no phones, and
+    street addresses on only about 28% of companies. Targeted search and
+    a bulk download.
+  - `servicemap.py`: Helsinki's Service Map, CC BY 4.0, about 1,700 private
+    restaurants, cafés and pubs with addresses, coordinates and websites.
+    Plays the food register's role in Helsinki.
+  - `ta.py`: rating enrichment.
+
+## Data
+
+- **Fresh releases** in `kvaak-kvaak/indiemaps-alt`, checksums pinned in
+  `ci/finland-*.json`:
+  - `finland-official-inputs-2026-10-14-v1`: Raflaamo, Restel, S-Etukortti
+    Finland (normalised, with dated hours), the store locators (Biltema,
+    Puuilo, Motonet, Tokmanni, Rusta, Kappahl, K-Rauta, Budget Sport, XXL),
+    the restaurant chains (Espresso House, Friends & Brgrs, Picnic),
+    Pancho Villa and Fazer Café, the NoHo address evidence, and
+    `approved-matches.json` (the user's reviewed matches).
+  - `finland-inputs-2026-10-13-v1`: the Finland rating enrichment.
+  - `helsinki-city-inputs-2026-11-16`: Helsinki's OSM, AllThePlaces and
+    Overture snapshots. The new builder fetches these itself.
+- **Fresh's built Helsinki pack:** `kvaak-kvaak/indiemaps-alt-preview`, tag
+  `cities-search-2026-10-15-v1`. Android v14 reads it today. It is the
+  baseline the new Helsinki build is compared against.
+- **OG** `data/chains_fi/` on branch `og`: the normalised files and their
+  metadata, ABC, the municipality list.
+- **Local-only:** the raw harvests behind the normalised files: 889
+  S-Etukortti municipality sweeps, 67 Helsinki sweeps and the per-chain
+  raw files, all from 13-14 Oct. They are in `~/Documents/indiemaps/data/chains_fi` (untracked)
+  and the Fresh folder. Their normalised forms are saved above.
+  Fresh's `review/` folders (Helsinki candidates and audits) are local-only
+  too.
+
+## Known limits Fresh recorded
+
+- Raflaamo answered HTTP 429 on the 14 Oct refresh. The saved snapshot was
+  kept, and cuisine, accessibility and menu links stay incomplete.
+- S-Etukortti hours are dated ranges, not standing schedules.
+- The chain snapshots are from October and were never refreshed on a
+  schedule. To run by themselves they become scheduled adapters on
+  Actions, each keeping its last good snapshot when a refresh fails.
+
+## Port plan
+
+1. Helsinki region files (Helsinki, Espoo, Vantaa first), and the Finland
+   extract from Geofabrik, which the builder already handles.
+2. Fresh's Finland rules and official-source integration as builder
+   sources, reading the pinned releases above first. Then the fetchers
+   run on Actions with retry and last-good fallback.
+3. PRH and the Service Map as evidence, like Companies House and the
+   food register.
+4. Named cases from `tests/specimens.yaml` (helsinki) and a comparison with
+   Fresh's built pack before anything is published.

@@ -6,8 +6,9 @@
   python -m builder.prepare publish --built built --previous prev/manifest.json --out release --tag build-N
 
 publish merges the areas that passed into one release and one manifest. An area that was held back
-(a source failed, a named case failed) keeps its entry from the previous manifest, which still points
-at the release it was built in.
+(a source failed, a named case failed, or it got clearly worse than its live version) keeps its entry
+from the previous manifest, which still points at the release it was built in. problems.md lists
+what needs a look; the workflow turns it into a GitHub issue.
 """
 import argparse
 import hashlib
@@ -96,10 +97,32 @@ def output(name, value):
             f.write(f'{name}={value}\n')
 
 
+# An area is held back when it lost this share or more against its live version (pins, venues in
+# search, streets and postcodes), unless the run names it in $ACCEPT after a look.
+DROPS = (('pins', lambda e: e.get('pins'), .10), ('search records', lambda e: (e.get('search') or {}).get('records'), .10),
+         ('streets and postcodes', lambda e: (e.get('search') or {}).get('names'), .20))
+
+
+def worse(new, old):
+    """Why the new entry is clearly worse than the live one, or ''."""
+    if not old:
+        return ''
+    out = []
+    for label, get, share in DROPS:
+        a, b = get(new), get(old)
+        if a is not None and b and b >= 100 and a < (1 - share) * b:
+            out.append(f'{label} fell from {b} to {a}')
+    return '; '.join(out)
+
+
 def publish(built, previous, out, tag):
     built, out = Path(built), Path(out)
     files = out / 'files'
     files.mkdir(parents=True, exist_ok=True)
+    prev = Path(previous) if previous else None
+    old = json.loads(prev.read_text()) if prev and prev.exists() else {}
+    live = {e['id']: e for e in old.get('regions', [])}
+    accept = set((os.environ.get('ACCEPT') or '').split())
     entries, rows, attribution = {}, [], None
     # Every area's reports in one file: four assets an area made ~330 uploads, which GitHub refused
     # as too many at once (build 24).
@@ -109,35 +132,40 @@ def publish(built, previous, out, tag):
         report = json.loads((d / 'report.json').read_text()) if (d / 'report.json').exists() else {}
         man = d / 'app' / 'manifest.json'
         ok = (d / 'PASSED').exists() and man.exists()
-        rows.append((area, ok, report))
+        # Reports of held-back areas too: they are what needs the look.
+        for name in REPORT_FILES:
+            if (d / name).exists():
+                reports.write(d / name, f'{area}/{name}')
         if not ok:
+            failed = [c['id'] for c in report.get('specimen_results', []) if c['status'] == 'fail']
+            failed += [n for n, snap in report.get('snapshots', {}).items() if 'error' in snap]
+            rows.append((area, False, report, ('failed: ' + ', '.join(failed)) if failed else 'the area job failed'))
             continue
         m = json.loads(man.read_text())
+        why = '; '.join(w for e in m['regions'] for w in [worse(e, live.get(e['id']))] if w)
+        if why and area not in accept:
+            rows.append((area, False, report, why))
+            continue
+        rows.append((area, True, report, ''))
         attribution = m.get('attribution', attribution)
         for e in m['regions']:
             entries[e['id']] = e
         for f in (d / 'app').iterdir():
             if f.name.endswith(('.pmtiles', '.db.gz')):
                 shutil.copy(f, files / f.name)
-        for name in REPORT_FILES:
-            if (d / name).exists():
-                reports.write(d / name, f'{area}/{name}')
     reports.close()
     kept = []
-    prev = Path(previous) if previous else None
-    if prev and prev.exists():
-        old = json.loads(prev.read_text())
-        attribution = attribution or old.get('attribution')
-        for e in old.get('regions', []):
-            if e['id'] not in entries:
-                entries[e['id']] = e
-                kept.append(e['id'])
+    attribution = attribution or old.get('attribution')
+    for e in old.get('regions', []):
+        if e['id'] not in entries:
+            entries[e['id']] = e
+            kept.append(e['id'])
     manifest = dict(status='new-builder-test', regions=sorted(entries.values(), key=lambda e: e['id']),
                     attribution=attribution)
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
     lines = [f'# {tag}', '', '| Area | Published | Places | Pinned | Search only | Answer key found / wrong |',
              '|---|---|---|---|---|---|']
-    for area, ok, r in rows:
+    for area, ok, r, _ in rows:
         st = (r.get('places') or {}).get('by_status', {})
         key = r.get('answer_key') or {}
         lines.append(f"| {area} | {'yes' if ok else 'held back'} | {(r.get('places') or {}).get('in_region', '')} | "
@@ -147,6 +175,8 @@ def publish(built, previous, out, tag):
     lines += ['', "Each area's report and positions to review are in reports.zip, one folder an area."]
     (out / 'notes.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
+    problems = [f'- **{area}**: {why}' for area, ok, _, why in rows if not ok]
+    (out / 'problems.md').write_text(('\n'.join(problems) + '\n') if problems else '')
 
 
 def main():

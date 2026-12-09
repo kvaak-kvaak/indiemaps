@@ -2,11 +2,14 @@ name: crawl
 
 # Venues' own websites: hours, menu links, socials, liveness. Actions only (D1).
 # Results go to the release crawl-<region>, which the build reads as its 'site' source.
-# Runs on pushes to main and by hand; a schedule comes with the automation plan.
+# Runs on the 1st of each month (the Monday build after it reads the results), on pushes to main
+# and by hand.
 on:
+  schedule:
+    - cron: '7 18 1 * *'
   push:
     branches: [main]
-    paths: ['builder/crawl/**', 'regions/crawl.yaml', '.github/workflows/crawl.yml']
+    paths: ['builder/crawl/**', 'regions/crawl.yaml']
   workflow_dispatch:
     inputs:
       region:
@@ -87,3 +90,30 @@ jobs:
             gh release create "crawl-$REGION" -R "$GITHUB_REPOSITORY" --prerelease --title "Website crawl: $REGION" \
               --notes "Hours, menu links, social profiles and liveness from venues' own websites, for the builder's 'site' source. Facts only: no page copy or images."
           gh release upload "crawl-$REGION" -R "$GITHUB_REPOSITORY" out/crawl/site.jsonl.gz out/crawl/summary.json out/crawl/dead.json --clobber
+
+  # A failed area crawl opens (or updates) one issue labelled automation-crawl; a clean run closes it.
+  alert:
+    needs: [plan, crawl]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update or close the issue
+        run: |
+          failed=$(gh run view "${{ github.run_id }}" -R "$REPO" --json jobs \
+            --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")')
+          num=$(gh issue list -R "$REPO" --state open --label automation-crawl --json number --jq '.[0].number // empty')
+          if [ -n "$failed" ]; then
+            printf 'Crawl run %s\n\nJobs that failed: %s.\n\nEach area keeps its last crawl results; the next run tries again.\n' "$RUN" "$failed" > issue.md
+            gh label create automation-crawl -R "$REPO" --color B60205 --description "Automatic website crawls" 2>/dev/null || true
+            if [ -n "$num" ]; then gh issue comment "$num" -R "$REPO" --body-file issue.md
+            else gh issue create -R "$REPO" --title "Automatic crawl needs a look" --label automation-crawl --body-file issue.md; fi
+          elif [ -n "$num" ]; then
+            gh issue close "$num" -R "$REPO" --comment "Crawl run $RUN passed cleanly."
+          fi

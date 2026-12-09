@@ -1,5 +1,5 @@
 name: build
-# Runs on pushes to main (the default branch since 9 Dec, decision D9) and by hand.
+# Runs every Monday night, on pushes to main (the default branch since 9 Dec, D9) and by hand.
 #   prepare  national downloads once per run: AllThePlaces, Companies House, Geofabrik extracts,
 #            OS Open Names and Code-Point Open (once per OS release)
 #   extracts only when prepare could not get an OSM extract: another runner tries
@@ -10,10 +10,16 @@ on:
   push:
     branches: [main]
     paths: ['builder/**', 'regions/**', 'decisions/**', 'tests/specimens.yaml', 'requirements.txt', '.github/workflows/build.yml']
+  schedule:
+    # Mondays 02:17 UTC: Geofabrik's Sunday extracts and the week's AllThePlaces run are in.
+    - cron: '17 2 * * 1'
   workflow_dispatch:
     inputs:
       areas:
         description: Area ids, space-separated (default regions/build.yaml)
+        default: ''
+      accept:
+        description: Areas to publish despite a sharp drop, after a look (space-separated)
         default: ''
 permissions:
   contents: read
@@ -230,7 +236,16 @@ jobs:
       - name: Previous test manifest
         run: gh release download test-manifest -R "${{ github.repository }}" -p manifest.json -D prev || echo "No earlier manifest"
       - name: Merge
+        env:
+          ACCEPT: ${{ inputs.accept }}
         run: python -m builder.prepare publish --built built --previous prev/manifest.json --out release --tag "$TAG"
+      - name: Keep the problems for the alert
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: problems
+          path: release/problems.md
+          if-no-files-found: ignore
       - name: Release the app files
         env:
           REPO: ${{ github.repository }}
@@ -254,3 +269,59 @@ jobs:
             gh release create test-manifest -R "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
               --title "Test manifest (new builder)" --notes "Kartat test channel. Points at the newest passing build-* release."
           gh release upload test-manifest -R "${{ github.repository }}" release/manifest.json --clobber
+      - name: Remove old build releases
+        # Keeps the newest four build-* releases and every release the manifest still points at
+        # (an area held back stays on the release it was built in).
+        run: |
+          keep=$(grep -o 'releases/download/[^/"]*/' release/manifest.json | cut -d/ -f3 | sort -u)
+          gh release list -R "${{ github.repository }}" --limit 400 --json tagName --jq '.[].tagName | select(test("^build-"))' \
+            | tail -n +5 | while read -r t; do
+                if ! grep -qxF "$t" <<< "$keep"; then gh release delete "$t" -R "${{ github.repository }}" --yes --cleanup-tag; fi
+              done
+      - name: Record the run (keeps the schedule alive)
+        # GitHub turns off schedules in a public repository after 60 days without a commit.
+        if: github.event_name == 'schedule'
+        run: |
+          mkdir -p status
+          { echo "# Last scheduled build"; echo; echo "- $TAG, $(date -u +%F), run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; echo; cat release/notes.md; } > status/build.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status/build.md
+          git commit -q -m "Status: $TAG [skip ci]" && git push -q origin HEAD:main || echo "Nothing to record"
+
+  # One open issue labelled automation carries every problem; a clean run closes it.
+  alert:
+    needs: [prepare, extracts, area, publish]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: problems
+          path: problems
+      - name: Open, update or close the issue
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result == "failure") | .key' <<< "$JOBS" | paste -sd, -)
+          {
+            [ -n "$failed" ] && echo "Jobs that failed: $failed."
+            [ -s problems/problems.md ] && { echo; echo "Areas held back (their live version stays):"; echo; cat problems/problems.md; }
+          } > body.md
+          num=$(gh issue list -R "$REPO" --state open --label automation --json number --jq '.[0].number // empty')
+          if [ -s body.md ]; then
+            { echo "Build run $RUN"; echo; cat body.md; echo; echo "To publish a held-back area after a look, run the build by hand with it in *accept*."; } > issue.md
+            gh label create automation -R "$REPO" --color B60205 --description "Automatic builds and crawls" 2>/dev/null || true
+            if [ -n "$num" ]; then gh issue comment "$num" -R "$REPO" --body-file issue.md
+            else gh issue create -R "$REPO" --title "Automatic build needs a look" --label automation --body-file issue.md; fi
+          elif [ -n "$num" ]; then
+            gh issue close "$num" -R "$REPO" --comment "Build run $RUN passed cleanly."
+          fi

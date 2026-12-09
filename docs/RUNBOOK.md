@@ -45,7 +45,7 @@ cases. It creates the release `build-<region>-<run>` and moves the
 | What | Where |
 |---|---|
 | Build output (14 days) | the run's artifact `<region>-build`: places, audit, report, inputs |
-| App files | release `build-<region>-<run>` |
+| App files | release `build-<run>`, every area; the newest four are kept, plus any the manifest still points at |
 | Test channel for the phones | `https://github.com/kvaak-kvaak/indiemaps/releases/download/test-manifest/manifest.json` |
 
 Rebuilding from saved inputs, with no fetching:
@@ -54,6 +54,21 @@ Rebuilding from saved inputs, with no fetching:
 gh run download <run id> -R kvaak-kvaak/indiemaps -D /tmp/b
 .venv/bin/python -m builder.run --region southend --out /tmp/b/southend-build
 ```
+
+## Running by itself (D18)
+
+- **Build:** every Monday 02:17 UTC, all areas in `regions/build.yaml`.
+- **Website crawl:** the 1st of each month, 18:07 UTC, all areas in
+  `regions/crawl.yaml`. The next Monday's build reads it.
+- **When something needs a look:** an open GitHub issue labelled
+  `automation` (builds) or `automation-crawl` (crawls). GitHub emails it.
+  A clean run closes it.
+- **Held back:** an area whose source or named case failed, or that lost
+  10% of its pins or venues in search or 20% of its streets and postcodes
+  against its live version. Its live version stays. After a look, run the
+  build by hand with the area in *accept* to publish it anyway.
+- **Keeping the timers on:** each scheduled build commits `status/build.md`.
+  GitHub switches timers off after 60 days without a commit.
 
 ## OSM when Geofabrik refuses
 
