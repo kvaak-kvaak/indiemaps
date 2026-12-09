@@ -2,7 +2,7 @@ name: areas
 # Region files from ONS boundaries (tools/areas.py). The result is an artifact to review and commit.
 on:
   push:
-    branches: [builder]
+    branches: [main]
     paths: ['tools/areas.py', 'regions/areas.yaml', '.github/workflows/areas.yml']
   workflow_dispatch:
 permissions:

@@ -121,7 +121,7 @@ lost compared with today. Then:
   `build-packs.yml`; Fresh's `europe-build.yml`,
   `europe-chain-discovery.yml`, `fr-inspection-pilot.yml` and
   `uk-atp-vintage.yml`. The address builder runs on.
-- **Builder** on branch `builder` of `kvaak-kvaak/indiemaps`, with
+- **Builder** on `main` of `kvaak-kvaak/indiemaps` since 9 Dec, with
   `test.yml` (D9).
 - **Not done:** archiving the 6.7 GB Fresh folder.
 

@@ -4,7 +4,7 @@
 
 | What | Where |
 |---|---|
-| Builder code and docs | `kvaak-kvaak/indiemaps`, branch `builder` (D9) |
+| Builder code and docs | `kvaak-kvaak/indiemaps`, branch `main` (D9; OG on branch `og`) |
 | OG's final state | tag `og-final` on `kvaak-kvaak/indiemaps`; releases `pois-2026-Q3`, `pois-2026-Q4` |
 | Rescued work (5 Dec) | branch `rescue/2026-12` in `kvaak-kvaak/indiemaps` (OG drift guard) and in `kvaak-kvaak/indiemaps-alt` (Fresh repo's uncommitted files, `fresh-folder/`, `android-v14/`) |
 | Address builder | `indiemaps-addresses/addresstiles` |

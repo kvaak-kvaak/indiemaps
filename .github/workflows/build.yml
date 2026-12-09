@@ -1,6 +1,5 @@
 name: build
-# Runs on pushes to the builder branch while it is not the default branch;
-# manual and scheduled runs need it on the default branch (decision D9).
+# Runs on pushes to main (the default branch since 9 Dec, decision D9) and by hand.
 #   prepare  national downloads once per run: AllThePlaces, Companies House, Geofabrik extracts,
 #            OS Open Names and Code-Point Open (once per OS release)
 #   extracts only when prepare could not get an OSM extract: another runner tries
@@ -9,7 +8,7 @@ name: build
 #            entry for any area that was held back
 on:
   push:
-    branches: [builder]
+    branches: [main]
     paths: ['builder/**', 'regions/**', 'decisions/**', 'tests/specimens.yaml', 'requirements.txt', '.github/workflows/build.yml']
   workflow_dispatch:
     inputs:

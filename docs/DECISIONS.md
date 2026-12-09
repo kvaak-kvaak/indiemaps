@@ -100,6 +100,8 @@ Dates: `ROADMAP.md`.
 - Scheduled workflows only run from the default branch. When the first
   one is needed (step 1), `builder` becomes `main` and OG moves to
   branch `og`. That swap will be asked for first.
+- **Done 9 Dec, with the user's OK:** `main` is the builder; OG is on
+  branch `og` and tag `og-final`. Neither app read OG's `main`.
 - Code licence: open until the fork-or-own decision in step 1. Forking
   Almanac means AGPL-3.0.
 

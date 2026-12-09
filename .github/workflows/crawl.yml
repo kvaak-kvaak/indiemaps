@@ -2,10 +2,10 @@ name: crawl
 
 # Venues' own websites: hours, menu links, socials, liveness. Actions only (D1).
 # Results go to the release crawl-<region>, which the build reads as its 'site' source.
-# Monthly schedule once `builder` is the default branch (D9); until then, push and dispatch.
+# Runs on pushes to main and by hand; a schedule comes with the automation plan.
 on:
   push:
-    branches: [builder]
+    branches: [main]
     paths: ['builder/crawl/**', 'regions/crawl.yaml', '.github/workflows/crawl.yml']
   workflow_dispatch:
     inputs:
