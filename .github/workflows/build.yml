@@ -177,6 +177,12 @@ jobs:
           path: cache/osm/overpass-${{ matrix.area }}.*
           key: overpass-${{ matrix.area }}-${{ github.run_id }}
           restore-keys: overpass-${{ matrix.area }}-
+      - name: Last good copy of each source for this area (D19)
+        uses: actions/cache/restore@v4
+        with:
+          path: cache/last/${{ matrix.area }}
+          key: last-good-v1-${{ matrix.area }}-${{ github.run_id }}
+          restore-keys: last-good-v1-${{ matrix.area }}-
       - name: tippecanoe (pinned, built once)
         uses: actions/cache@v4
         with:
@@ -199,6 +205,12 @@ jobs:
         run: |
           python -m builder.run --region "$REGION" --fetch --out out --cache cache \
             --package "https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/"
+      - name: Keep the sources that answered, even when the area is held back
+        if: always() && hashFiles(format('cache/last/{0}/*.json', matrix.area)) != ''
+        uses: actions/cache/save@v4
+        with:
+          path: cache/last/${{ matrix.area }}
+          key: last-good-v1-${{ matrix.area }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Report
         if: always()
         run: |
@@ -314,7 +326,7 @@ jobs:
           failed=$(jq -r 'to_entries[] | select(.value.result == "failure") | .key' <<< "$JOBS" | paste -sd, -)
           {
             [ -n "$failed" ] && echo "Jobs that failed: $failed."
-            [ -s problems/problems.md ] && { echo; echo "Areas held back (their live version stays):"; echo; cat problems/problems.md; }
+            [ -s problems/problems.md ] && { echo; cat problems/problems.md; }
           } > body.md
           num=$(gh issue list -R "$REPO" --state open --label automation --json number --jq '.[0].number // empty')
           if [ -s body.md ]; then

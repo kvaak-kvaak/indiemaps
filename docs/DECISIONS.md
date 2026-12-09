@@ -250,7 +250,17 @@ own in the search database.** Agreed with the user.
   problem run and closed by a clean one.
 - **Releases:** the newest four `build-*` releases are kept, plus any the
   manifest still uses; older ones are deleted by the build.
-- **Next:** each source falls back to its last good copy after three
-  failed tries, like OG and Fresh did, instead of holding the whole area
-  back. Then Finland (`FINLAND.md`), then Sweden and Norway.
+- **Next:** Finland (`FINLAND.md`), then Sweden and Norway.
+
+**D19 (9 Dec 2026). A failing source falls back to its last good copy.**
+Agreed with the user; OG and Fresh did the same.
+- **Tries:** three for each source, 1 and 3 minutes apart, on top of the
+  sources' own retries per request.
+- **Fallback:** each area keeps the last copy of every source that answered
+  (Actions cache `last-good-v1-<area>-*`). After three failures that copy
+  stands in, and the rest of the area is published. The report and the
+  `automation` issue say which source and how old.
+- **Limit:** a copy older than 35 days (five weekly runs) is not used. The
+  source then counts as failed and the area is held back as before.
+- **Return:** the next run tries the source fresh. Nothing to reset by hand.
 

@@ -8,14 +8,13 @@ import csv
 import datetime
 import gzip
 import json
-import traceback
 from pathlib import Path
 
 import os
 
 import yaml
 
-from builder import assemble, package, report, specimens
+from builder import assemble, lastgood, package, report, specimens
 from builder.common import read_rows, write_json
 from builder.sources import atp, ch, fsa, osm, osnames, overture, site
 
@@ -24,25 +23,18 @@ SOURCES = {'osm': osm, 'atp': atp, 'overture': overture, 'fsa': fsa, 'ch': ch, '
 REQUIRED = {'osm'}
 
 
-def fetch(region, cache, inputs):
+def fetch(region, cache, inputs, last, today):
+    """Three tries a source; then its last good copy for the area (D19); then an error snapshot."""
     snaps = {}
     for name, mod in SOURCES.items():
-        try:
-            snaps[name] = mod.fetch(region, cache, inputs)
-            print(f'{name}: {snaps[name]["rows"]} rows', flush=True)
-        except Exception as e:
-            traceback.print_exc()
-            snaps[name] = dict(source=name, error=f'{type(e).__name__}: {e}')
-            if name in REQUIRED:
-                write_json(snaps, inputs / 'snapshots.json')
-                raise
+        snaps[name] = lastgood.fetch(name, lambda mod=mod: mod.fetch(region, cache, inputs), inputs, last, today)
+        print(f'{name}: {snaps[name].get("rows")} rows', flush=True)
+        if name in REQUIRED and 'error' in snaps[name]:
+            write_json(snaps, inputs / 'snapshots.json')
+            raise SystemExit(f'{name} failed and has no usable last good copy: {snaps[name]["error"]}')
     # Streets, places and postcodes: for the search database only, not a source of places.
-    try:
-        snaps['names'] = osnames.fetch(region, cache, inputs)
-        print(f'names: {snaps["names"]["rows"]} rows', flush=True)
-    except Exception as e:
-        traceback.print_exc()
-        snaps['names'] = dict(source='names', error=f'{type(e).__name__}: {e}')
+    snaps['names'] = lastgood.fetch('names', lambda: osnames.fetch(region, cache, inputs), inputs, last, today)
+    print(f'names: {snaps["names"].get("rows")} rows', flush=True)
     write_json(snaps, inputs / 'snapshots.json')
     return snaps
 
@@ -53,12 +45,14 @@ def main():
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--cache', type=Path, default=Path('cache'))
     ap.add_argument('--fetch', action='store_true')
+    ap.add_argument('--last', type=Path, help='last good copies of each source (default cache/last/<region>)')
     ap.add_argument('--as-of', default=datetime.date.today().isoformat())
     ap.add_argument('--package', metavar='BASE_URL', help='also write the app files, served from BASE_URL')
     a = ap.parse_args()
     region = json.loads((ROOT / 'regions' / f'{a.region}.json').read_text())
     inputs = a.out / 'inputs'
-    snaps = fetch(region, a.cache, inputs) if a.fetch else json.loads((inputs / 'snapshots.json').read_text())
+    last = a.last or a.cache / 'last' / a.region
+    snaps = fetch(region, a.cache, inputs, last, datetime.date.today()) if a.fetch else json.loads((inputs / 'snapshots.json').read_text())
     rows = {n: read_rows(inputs / f'{n}.parquet') for n in SOURCES if (inputs / f'{n}.parquet').exists() and 'error' not in snaps.get(n, {})}
     as_of = datetime.date.fromisoformat(a.as_of)
     # decisions/<region>.yaml by hand, plus generated files such as <region>-fresh.yaml (the user's Fresh reviews)
@@ -107,6 +101,9 @@ def main():
     # Gate: nothing is published while a source failed or a named case fails.
     problems = [f'source {n} failed: {snap["error"][:120]}' for n, snap in snaps.items() if 'error' in snap]
     problems += [f'named case {c["id"]} failed: {c["detail"]}' for c in cases if c['status'] == 'fail']
+    old = lastgood.stale(snaps)
+    if old:
+        print('Published with older copies of: ' + '; '.join(old))
     if problems:
         raise SystemExit('Held back, not published:\n- ' + '\n- '.join(problems))
 

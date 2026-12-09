@@ -31,9 +31,9 @@ branch (D9).
 One job per region:
 1. Fetch OSM, AllThePlaces, Overture and the FSA register into
    `out/inputs/`, with `snapshots.json` recording dates, versions and
-   failures. A failed source is recorded and the build goes on without
-   it, except OSM, whose last good extract is kept in the Actions cache
-   for exactly this.
+   failures. Each source gets three tries; then its last good copy for
+   the area stands in (D19, up to 35 days old); with no usable copy the
+   source has failed and the area is held back.
 2. Build places, then the report: answer key, named cases and the
    position sample.
 3. Package the app files.
@@ -67,6 +67,9 @@ gh run download <run id> -R kvaak-kvaak/indiemaps -D /tmp/b
   10% of its pins or venues in search or 20% of its streets and postcodes
   against its live version. Its live version stays. After a look, run the
   build by hand with the area in *accept* to publish it anyway.
+- **Older copy used:** a source that failed three times but had a copy
+  under 35 days old. The area was published with it; the issue lists it.
+  Nothing to do unless it keeps happening.
 - **Keeping the timers on:** each scheduled build commits `status/build.md`.
   GitHub switches timers off after 60 days without a commit.
 

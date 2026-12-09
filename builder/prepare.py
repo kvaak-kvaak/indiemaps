@@ -20,6 +20,8 @@ import traceback
 import zipfile
 from pathlib import Path
 
+from builder import lastgood
+
 ROOT = Path(__file__).resolve().parents[1]
 REGIONS = ROOT / 'regions'
 REPORT_FILES = ('report.md', 'report.json', 'answer-key.json', 'positions-review.csv', 'positions-review.geojson')
@@ -123,7 +125,7 @@ def publish(built, previous, out, tag):
     old = json.loads(prev.read_text()) if prev and prev.exists() else {}
     live = {e['id']: e for e in old.get('regions', [])}
     accept = set((os.environ.get('ACCEPT') or '').split())
-    entries, rows, attribution = {}, [], None
+    entries, rows, attribution, older = {}, [], None, []
     # Every area's reports in one file: four assets an area made ~330 uploads, which GitHub refused
     # as too many at once (build 24).
     reports = zipfile.ZipFile(files / 'reports.zip', 'w', zipfile.ZIP_DEFLATED)
@@ -147,6 +149,7 @@ def publish(built, previous, out, tag):
             rows.append((area, False, report, why))
             continue
         rows.append((area, True, report, ''))
+        older += [f'- **{area}**: {s}' for s in lastgood.stale(report.get('snapshots', {}))]
         attribution = m.get('attribution', attribution)
         for e in m['regions']:
             entries[e['id']] = e
@@ -175,8 +178,14 @@ def publish(built, previous, out, tag):
     lines += ['', "Each area's report and positions to review are in reports.zip, one folder an area."]
     (out / 'notes.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
-    problems = [f'- **{area}**: {why}' for area, ok, _, why in rows if not ok]
-    (out / 'problems.md').write_text(('\n'.join(problems) + '\n') if problems else '')
+    held = [f'- **{area}**: {why}' for area, ok, _, why in rows if not ok]
+    parts = []
+    if held:
+        parts += ['Areas held back (their live version stays):', '', *held, '']
+    if older:
+        parts += ['Published with an older copy of a source after three failed tries (D19); '
+                  f'past {lastgood.MAX_AGE_DAYS} days the area is held back instead:', '', *older, '']
+    (out / 'problems.md').write_text('\n'.join(parts))
 
 
 def main():

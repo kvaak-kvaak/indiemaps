@@ -69,6 +69,9 @@ def markdown(s, key):
     lines = [f"# Build report: {s['region']}", '', '## Sources', '', '| Source | Date | Rows | Notes |', '|---|---|---|---|']
     for name, snap in s['snapshots'].items():
         note = snap.get('error') or snap.get('note') or snap.get('release') or snap.get('run') or ''
+        if 'fallback' in snap:
+            fb = snap['fallback']
+            note = f"older copy from {fb['fetched']} ({fb['age_days']} days); today: {fb.get('error', '')[:100]}"
         lines.append(f"| {name} | {snap.get('date', '')} | {snap.get('rows', '')} | {note} |")
     lines += ['', '## Places', '', f"- In the region: **{p['in_region']}** ({p['halo_dropped']} in the halo belong to neighbours).",
               f"- Anchored on: {p['by_anchor']}", f"- Status: {p['by_status']}",
