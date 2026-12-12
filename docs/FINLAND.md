@@ -59,10 +59,12 @@ local-only.
   baseline the new Helsinki build is compared against.
 - **OG** `data/chains_fi/` on branch `og`: the normalised files and their
   metadata, ABC, the municipality list.
-- **Local-only:** the raw harvests behind the normalised files: 889
-  S-Etukortti municipality sweeps, 67 Helsinki sweeps and the per-chain
-  raw files, all from 13-14 Oct. They are in `~/Documents/indiemaps/data/chains_fi` (untracked)
-  and the Fresh folder. Their normalised forms are saved above.
+- **Raw harvests:** the 980 raw files behind the normalised ones (889
+  S-Etukortti municipality sweeps, 67 Helsinki sweeps and the per-chain raw
+  files, all from 13-14 Oct). Since 12 Dec they are one archive in a draft
+  release of the private `kvaak-kvaak/indiemaps-alt`,
+  `finland-raw-harvests-2026-10` (sha256 in its notes). They are still in
+  `~/Documents/indiemaps/data/chains_fi` (untracked) too.
   Fresh's `review/` folders (Helsinki candidates and audits) are local-only
   too.
 
