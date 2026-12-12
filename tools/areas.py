@@ -65,8 +65,21 @@ def osm_boundary(country, spec):
     doc = json.loads(http_get(OVERPASS + '?' + urllib.parse.urlencode(dict(data=q)), timeout=240, tries=3))
     rels = [e for e in doc.get('elements', []) if e['type'] == 'relation']
     if len(rels) != 1:
+        hint = ''
+        if not rels:
+            # What is there, to choose from: boundaries whose name holds the area's first word.
+            word = (spec.get('label') or spec.get('name') or spec.get('name_re', '')).strip('^$').split()[0]
+            q = (f'[out:json][timeout:120];area["ISO3166-1"="{country}"]["admin_level"="2"]->.c;'
+                 f'rel(area.c)["boundary"]["name"~"{word}",i];out tags;')
+            try:
+                found = json.loads(http_get(OVERPASS + '?' + urllib.parse.urlencode(dict(data=q)), timeout=180, tries=2))
+                hint = '; candidates: ' + '; '.join(
+                    f"r{e['id']} {t.get('name')!r} boundary={t.get('boundary')} admin_level={t.get('admin_level')} "
+                    f"wikidata={t.get('wikidata')}" for e in found.get('elements', [])[:25] for t in [e.get('tags', {})])
+            except Exception as err:
+                hint = f'; candidates not listed: {err}'
         raise RuntimeError(f'OSM boundary {spec} in {country}: {len(rels)} relations '
-                           f'{[(e["id"], e.get("tags", {}).get("name")) for e in rels]}')
+                           f'{[(e["id"], e.get("tags", {}).get("name")) for e in rels]}{hint}')
     rel = rels[0]
     lines = {'outer': [], 'inner': []}
     for m in rel.get('members', []):
