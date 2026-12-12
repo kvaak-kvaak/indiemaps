@@ -84,6 +84,11 @@ def test_address_on_page_needs_this_premises_postcode_or_a_distinctive_street():
     assert S.address_on_page(['12 Hamlet Court Road, Westcliff'], '', None, 'Hamlet Court Road') == 'street'
     assert S.address_on_page(['Stores on every High Street'], '', None, 'High Street') is None
     assert S.address_on_page(['wilko: shop online for homewares'], '', 'SS1 1AB', 'High Street') is None
+    # One-word streets need this premises' number beside them.
+    assert S.address_on_page(['Ravintola Nuri, Myllypurontie 1, Helsinki'], '', None, 'Myllypurontie', '1') == 'street'
+    assert S.address_on_page(['Storgata 12 B, 0184 Oslo'], '', '0184', 'Storgata', '12 B') == 'street'
+    assert S.address_on_page(['Myllypurontie 13'], '', None, 'Myllypurontie', '1') is None
+    assert S.address_on_page(['Myllypurontie'], '', None, 'Myllypurontie', None) is None
 
 
 def test_closure_notices_are_permanent_ones_only():
@@ -93,6 +98,18 @@ def test_closure_notices_are_permanent_ones_only():
     assert S.closed_notice(['Due to COVID-19 we have closed temporarily.']) is None
     assert S.closed_notice(['We have now closed for the Christmas holidays.']) is None
     assert S.closed_notice(['Open daily 9-5. Closed Sundays.']) is None
+
+
+def test_closure_notices_outside_britain():
+    import unicodedata
+    assert S.closed_notice(['Ravintola on suljettu pysyvästi. Kiitos!']) == 'suljettu pysyvästi'
+    assert S.closed_notice(['Butiken är permanent stängd sedan mars.']) == 'permanent stängd'
+    assert S.closed_notice(['Restauranten er permanent stengt.']) == 'permanent stengt'
+    assert S.closed_notice([unicodedata.normalize('NFD', 'Le restaurant est définitivement fermé.')]) == 'définitivement fermé'
+    assert S.closed_notice(['De winkel is definitief gesloten.']) == 'definitief gesloten'
+    assert S.closed_notice(['Ma-pe 10-18, la 10-15. Sunnuntaisin suljettu.']) is None
+    assert S.closed_notice(['Ravintola on suljettu pysyvästi? Ei, vain tilapäisesti remontin ajan.']) is None
+    assert S.closed_notice(['Lördag: stängt']) is None
 
 
 def test_parked_and_placeholder_pages():

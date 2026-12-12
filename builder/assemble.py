@@ -9,7 +9,7 @@ import re
 
 from builder import evidence
 from builder.categories import vetoed
-from builder.common import addr_key, area_test, fold, grow, hav, inside, postcode
+from builder.common import addr_key, address_country, area_test, fold, grow, hav, inside, postcode
 from builder import categories as C
 from builder.common import Grid
 from builder.match import INFO_MIN, SAME_SPOT_M, Namer, cand, decide, match
@@ -162,6 +162,7 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     stale_decisions = []
     # Name statistics from the sources that place venues; the company register would swamp them.
     allrows = [r for k, rs in rows.items() if k != 'ch' for r in rs if r.get('name')]
+    address_country(region.get('country'))
     namer = Namer(allrows, region.get('locality_words', ()))
     stats = collections.defaultdict(dict)
     osm = [r for r in rows.get('osm', []) if not r['extra'].get('lifecycle')]

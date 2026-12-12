@@ -55,7 +55,8 @@ def targets(places):
             site = 'https://' + site
         by_host[host(site)] += 1
         t = picked.setdefault(site, dict(name=p['name'], postcode=(p['fields'].get('postcode') or {}).get('value'),
-                                         street=(p['fields'].get('street') or {}).get('value'), place_ids=[]))
+                                         street=(p['fields'].get('street') or {}).get('value'),
+                                         housenumber=(p['fields'].get('housenumber') or {}).get('value'), place_ids=[]))
         t['place_ids'].append(p['id'])
     return {u: t for u, t in picked.items() if by_host[host(u)] < CHAIN_HOSTS}
 
@@ -191,7 +192,8 @@ def main():
         if time.time() - start > a.budget_min * 60:
             stopped = stopped or 'time'
             return None
-        r = compact(url, t, S.process(dict(name=t['name'], website=url, postcode=t['postcode'], street=t.get('street'))))
+        r = compact(url, t, S.process(dict(name=t['name'], website=url, postcode=t['postcode'], street=t.get('street'),
+                                              housenumber=t.get('housenumber'))))
         brake.note(r)
         return r
 

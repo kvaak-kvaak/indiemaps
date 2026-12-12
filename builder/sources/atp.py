@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 
 from builder import categories as C
-from builder.common import actions_only, download, grow, http_get, inside, read_rows, row, write_json, write_rows
+from builder.common import actions_only, download, grow, http_get, inside, join_address, read_rows, row, write_json, write_rows
 
 LICENCE = 'CC0-1.0'
 POINT = re.compile(rb'"type":\s*"Point",\s*"coordinates":\s*\[(-?[\d.]+),\s*(-?[\d.]+)\]')
@@ -178,6 +178,11 @@ def fetch(region, cache, out):
     hosts = brand_hosts(national_rows, inbox)
     write_json(hosts, Path(out) / 'atp-hosts.json')
     rows = [r for r in inbox if C.is_venue(r['tags'])]
+    for r in rows:
+        # The cached national file joined number and street British-style; a spider's own street
+        # address or full address stays as the brand wrote it (12 Dec).
+        if r['housenumber'] and r['street'] and r['address'] == f"{r['housenumber']} {r['street']}":
+            r['address'] = join_address(r['housenumber'], r['street'], region['country'])
     skipped = collections.Counter(next((f'{k}={r["tags"][k]}' for k in C.POI_KEYS if r['tags'].get(k)), 'none')
                                   for r in inbox if not C.is_venue(r['tags']))
     write_rows(rows, Path(out) / 'atp.parquet')

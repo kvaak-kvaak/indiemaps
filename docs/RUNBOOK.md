@@ -23,24 +23,60 @@ pull request, after byte-compiling `builder/`, `research/` and `tests/`.
 
 ## Building a region
 
-`.github/workflows/build.yml` runs on every push to `builder` that touches
-`builder/`, `regions/`, `decisions/`, `tests/specimens.yaml` or the
-workflow. Manual and weekly runs start once `builder` is the default
-branch (D9).
+`.github/workflows/build.yml` runs on every push to `main` that touches
+`builder/` (not `builder/crawl/`), `regions/`, `decisions/`,
+`tests/specimens.yaml` or the workflow; every Monday night; and by hand,
+for all areas in `regions/build.yaml` or the ones named.
 
-One job per region:
-1. Fetch OSM, AllThePlaces, Overture and the FSA register into
-   `out/inputs/`, with `snapshots.json` recording dates, versions and
-   failures. Each source gets three tries; then its last good copy for
-   the area stands in (D19, up to 35 days old); with no usable copy the
-   source has failed and the area is held back.
+The `prepare` job downloads once for the whole run:
+- AllThePlaces: one download, read once for every country in the run.
+- Companies House and OS names and postcodes, when Great Britain is in
+  the run.
+- OSM: each area's box (with its halo, place tags only), cut from
+  Geofabrik's extract, one extract at a time. An extract is downloaded
+  only when Geofabrik has newer data than the area's last box. The boxes
+  go in the Actions cache (`osm-boxes-*`); area jobs restore only them,
+  never a whole country's extract.
+
+Then one job per area:
+1. Fetch OSM (from its box), AllThePlaces, Overture, the FSA register
+   and Companies House (Great Britain only), the website crawl and the
+   OS names into `out/inputs/`, with `snapshots.json` recording dates,
+   versions and failures. Each source gets three tries; then its last
+   good copy for the area stands in (D19, up to 35 days old); with no
+   usable copy the source has failed and the area is held back.
 2. Build places, then the report: answer key, named cases and the
    position sample.
 3. Package the app files.
 
-The `publish` job runs only when all of that passed, including the named
-cases. It creates the release `build-<region>-<run>` and moves the
-`test-manifest` release's `manifest.json` to point at it.
+The `publish` job puts every area that passed into one release
+`build-<run>` and moves the `test-manifest` release's `manifest.json` to
+it. If GitHub refuses to tag the built commit (403 when a newer commit on
+`main` changed the workflow files, builds 30 and 34), the tag goes on the
+branch and the notes name the built commit.
+
+## Areas
+
+`regions/areas.yaml` lists them; `tools/areas.py` (workflow `areas`, run by
+hand) writes `regions/<id>.json` and `regions/areas/<id>.geojson`:
+- Great Britain: ONS local authority boundaries, with each area's FSA
+  authorities.
+- Elsewhere (`osm_groups`): OpenStreetMap administrative boundaries from
+  Overpass, by name and admin_level or by Wikidata id. If one isn't found
+  the run lists candidate boundaries to choose from.
+
+The result is an artifact to look over and commit. A new area is built by
+hand first, then added to `regions/build.yaml` and `regions/crawl.yaml`.
+Quote country codes in YAML: a bare `NO` reads as false.
+
+Outside Britain (since 12 Dec: Helsinki, Espoo, Vantaa, Stockholm, Oslo,
+Brussels, Paris, Dublin) an area has OSM, AllThePlaces and Overture. The
+food register, Companies House and OS names are British only, so those
+sources show 0 rows with the note "Great Britain only". Until the crawl has
+read an area's websites, fewer of its places are pinned than in Britain:
+an OSM edit older than six months with Overture's agreement alone stays in
+search (D13). The country sets the address order ("Myllypurontie 1",
+"12 High Street") and how the matcher reads street addresses.
 
 | What | Where |
 |---|---|
@@ -77,13 +113,16 @@ gh run download <run id> -R kvaak-kvaak/indiemaps -D /tmp/b
 ## OSM when Geofabrik refuses
 
 Geofabrik and overpass-api.de refuse some GitHub runners at the connection
-(seen 5 and 6 Dec). The adapter tries, in order:
-1. A cached extract under 20 hours old.
-2. Geofabrik.
-3. Overpass for the region's box: each feature's centre, tags and
-   metadata, from overpass-api.de, then private.coffee, then
-   kumi.systems.
-4. The last good extract from the Actions cache. The report notes this.
+(seen 5 and 6 Dec). In order:
+1. The `prepare` job downloads the extract and cuts the boxes.
+2. If Geofabrik refused it, the `extracts` job tries again from another
+   runner, three rounds two minutes apart, and cuts those boxes.
+3. Otherwise the area keeps its last good box from the Actions cache. Its
+   snapshot shows the older OSM date.
+4. An area with no box at all asks Overpass for its box: each feature's
+   centre, tags and metadata, from overpass-api.de, then private.coffee,
+   then kumi.systems.
+5. Then its last good OSM copy (D19). The report notes it.
 
 A commit message containing `[overpass]` forces step 3, to test it.
 

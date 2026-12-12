@@ -103,6 +103,59 @@ def osm_boundary(country, spec):
     return rel['id'], rel.get('tags', {}).get('name'), geom
 
 
+# Districts, not squares or landmarks ('locality' is often a square: Kauppatori).
+PLACES = 'suburb|quarter|neighbourhood|borough|village|hamlet'
+NAME_KEYS = ('name', 'name:fi', 'name:sv', 'name:nb', 'name:no', 'name:nn', 'name:fr', 'name:nl', 'name:en', 'name:ga',
+             'alt_name', 'short_name')
+
+
+def finnish_genitives(w):
+    """Likely genitive forms of a folded Finnish place name, as names use them: 'Kontulan kirjasto',
+    'Itäkeskuksen apteekki', 'Sörnäisten metroasema'. Wrong guesses are harmless extra words."""
+    out = {w + 'n'}
+    if w.endswith('nen'):
+        out |= {w[:-3] + 'sen', w[:-3] + 'sten'}
+    if w.endswith('s'):
+        out |= {w[:-1] + 'ksen', w + 'en'}
+    if w.endswith(('i', 'e')):
+        out.add(w[:-1] + 'en')
+    if w.endswith('ki'):
+        out.add(w[:-2] + 'en')
+    if w.endswith('ti'):
+        out.add(w[:-2] + 'den')
+    if w.endswith('nta'):
+        out.add(w[:-3] + 'nnan')
+    if w.endswith(('lto', 'lta')):
+        out.add(w[:-3] + 'll' + w[-1] + 'n')
+    return out
+
+
+def district_words(elements, country):
+    """Locality words from the districts inside an area: single-word names of 4+ letters (and their
+    genitives in Finland). Without them 'St1 Lauttasaari' and 'CAP-Autokoulu Lauttasaari' share a
+    rare word at one street address and read as one place (12 Dec)."""
+    words = set()
+    for e in elements:
+        t = e.get('tags', {})
+        for k in NAME_KEYS:
+            for name in (t.get(k) or '').split(';'):
+                f = fold(name)
+                if ' ' in f or len(f) < 4 or not f.isalpha():
+                    continue
+                words.add(f)
+                if country == 'FI':
+                    words |= finnish_genitives(f)
+    return words
+
+
+def districts(rid, country):
+    """District words for the boundary relation rid, from Overpass."""
+    q = (f'[out:json][timeout:180];rel({rid});map_to_area->.a;'
+         f'(nwr(area.a)["place"~"^({PLACES})$"]["name"];'
+         f'rel(area.a)["boundary"="administrative"]["admin_level"~"^(9|10|11)$"]["name"];);out tags;')
+    return district_words(overpass(q, timeout=240).get('elements', []), country)
+
+
 def osm_areas(conf, out):
     """Region files for the osm_groups of areas.yaml (outside Great Britain)."""
     import time
@@ -117,6 +170,14 @@ def osm_areas(conf, out):
                 continue
             finally:
                 time.sleep(5)  # one Overpass query at a time, with room between them
+            try:
+                local = districts(rid, g['country'])
+            except Exception as err:
+                errors.append(f"{a['id']}: districts: {err}")
+                print(errors[-1], flush=True)
+                continue
+            finally:
+                time.sleep(5)
             old_path = out / f"{a['id']}.json"
             old = json.loads(old_path.read_text()) if old_path.exists() else {}
             w, s, e, n = geom.bounds
@@ -128,6 +189,8 @@ def osm_areas(conf, out):
                                       | set(fold(a.get('label') or name).split()) - {'and', 'of', 'the'}),
             )
             region.update({k: old[k] for k in KEEP if k in old})
+            # Words set by hand stay; the districts are added to them.
+            region['locality_words'] = sorted(set(region['locality_words']) | local)
             (out / 'areas').mkdir(parents=True, exist_ok=True)
             (out / 'areas' / f"{a['id']}.geojson").write_text(json.dumps(dict(
                 type='Feature', properties=dict(osm_relation=rid, name=name,

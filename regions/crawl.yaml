@@ -11,4 +11,6 @@ areas: [
   hounslow, islington, kensington-and-chelsea, kingston-upon-thames, lambeth, lewisham, merton,
   newham, redbridge, richmond-upon-thames, southwark, sutton, tower-hamlets, waltham-forest,
   wandsworth, westminster,
+  # Finland, Sweden, Norway, Belgium, France, Ireland (first build 12 Dec)
+  helsinki, espoo, vantaa, stockholm, oslo, brussels, paris, dublin,
 ]

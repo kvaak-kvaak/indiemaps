@@ -1,6 +1,7 @@
-# Areas the build workflow runs on each push to `builder`. Add areas as their step comes up
-# (ROADMAP). Each needs regions/<id>.json (tools/areas.py writes them).
+# Areas the weekly build (and a push to main) runs. Add areas as their step comes up (ROADMAP).
+# Each needs regions/<id>.json (tools/areas.py writes them).
 # Step 2: Greater London's 33 and Essex's 14 (Southend and Thurrock included).
+# 12 Dec: the first cities outside Britain (build 37); Finland's own sources come with its port.
 areas: [
   # Essex
   southend, thurrock, basildon, braintree, brentwood, castle-point, chelmsford, colchester,
@@ -11,4 +12,6 @@ areas: [
   hounslow, islington, kensington-and-chelsea, kingston-upon-thames, lambeth, lewisham, merton,
   newham, redbridge, richmond-upon-thames, southwark, sutton, tower-hamlets, waltham-forest,
   wandsworth, westminster,
+  # Finland, Sweden, Norway, Belgium, France, Ireland
+  helsinki, espoo, vantaa, stockholm, oslo, brussels, paris, dublin,
 ]

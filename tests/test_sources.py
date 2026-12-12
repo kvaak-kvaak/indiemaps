@@ -119,6 +119,44 @@ def test_address_keys_read_number_ranges():
     assert addr_key('Unit 3') is None and addr_key('SS1 2BH') is None
 
 
+def test_address_keys_follow_the_country():
+    from builder.common import addr_key, address_country
+    try:
+        address_country('FI')
+        assert addr_key('Myllypurontie 1') == addr_key('1 Myllypurontie') == '1 myllypurontie'
+        assert addr_key('Myllypurontie 1, 00920 Helsinki') == '1 myllypurontie'
+        assert addr_key('Mannerheimintie 12 B 5') == '12 mannerheimintie'
+        assert addr_key('Kauppakeskus Jumbo, Vantaanportinkatu 3') == '3 vantaanportinkatu'
+        for no in ('00100 Helsinki', 'PL 123', 'Kerros 2'):
+            assert addr_key(no) is None, no
+        address_country('SE')
+        assert addr_key('Sveavägen 44, 113 50 Stockholm') == '44 sveavagen'
+        address_country('NO')
+        assert addr_key('Karl Johans gate 22, 0159 Oslo') == '22 karl johans gate'
+        assert addr_key('Bjørnstjerne Bjørnsons gate 5') == '5 bjørnstjerne bjørnsons gate'
+        address_country('BE')
+        assert addr_key('Rue Neuve 123, 1000 Bruxelles') == addr_key('Rue Neuve 123 bte 4') == '123 rue neuve'
+        address_country('FR')
+        assert addr_key('5 Rue de Rivoli, 75001 Paris') == addr_key('5bis rue de Rivoli') == '5 rue de rivoli'
+        assert addr_key('75001 Paris') is None
+        address_country('IE')
+        assert addr_key('1 Grafton Street, Dublin 2') == '1 grafton street'
+        # Britain: a name before the number is a unit or a building, and a long number is a house number.
+        address_country('GB')
+        assert addr_key('Blue 30, Canvey Road') is None
+        assert addr_key('Sutherland House, 1759 London Road, Leigh-on-Sea') == '1759 london road'
+    finally:
+        address_country(None)
+
+
+def test_addresses_join_in_the_country_order():
+    from builder.common import join_address
+    assert join_address('1', 'Myllypurontie', 'FI') == 'Myllypurontie 1'
+    assert join_address('12', 'High Street', 'GB') == '12 High Street'
+    assert join_address('5', 'Rue de Rivoli', 'FR') == '5 Rue de Rivoli'
+    assert join_address(None, 'Rue Neuve', 'BE') == 'Rue Neuve' and join_address(None, None, 'FI') is None
+
+
 def test_osm_mirrors_and_refetch_age():
     import datetime
     assert osm.mirrors('europe/united-kingdom/england/essex') == [

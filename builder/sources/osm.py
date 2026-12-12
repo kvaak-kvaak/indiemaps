@@ -10,7 +10,7 @@ from pathlib import Path
 from shapely.geometry import shape
 
 from builder import categories as C
-from builder.common import UA, actions_only, download, grow, inside, read_rows, row, write_json, write_rows
+from builder.common import UA, actions_only, download, grow, inside, join_address, read_rows, row, write_json, write_rows
 
 LICENCE = 'ODbL-1.0'
 FILTERS = (['nwr/' + ','.join(C.POI_KEYS)] + [f'nwr/{k}=' + ','.join(sorted(C.STATIC[k])) for k in C.STATIC_KEYS]
@@ -363,6 +363,8 @@ def fetch(region, cache, out):
     for r in raw_rows:
         if r['ref'] not in seen and inside(box, r['lat'], r['lon']):
             seen.add(r['ref'])
+            # 'Myllypurontie 1' in Finland, '12 High Street' in Britain (12 Dec).
+            r['address'] = join_address(r['housenumber'], r['street'], region.get('country'))
             rows.append(r)
     write_rows(rows, Path(out) / 'osm.parquet')
     for x in tmp.iterdir():

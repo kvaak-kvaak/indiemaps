@@ -30,7 +30,9 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Geofabrik serves runners at about 1-2 MB/s: the six national extracts outside Britain took 44
+    # minutes on 12 Dec (Norway 15), and the weekly build re-cuts every box.
+    timeout-minutes: 120
     outputs:
       areas: ${{ steps.plan.outputs.areas }}
       countries: ${{ steps.plan.outputs.countries }}

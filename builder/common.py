@@ -152,16 +152,63 @@ ABBR = {'rd': 'road', 'ave': 'avenue', 'av': 'avenue', 'cres': 'crescent', 'dr':
         'gdns': 'gardens', 'pde': 'parade', 'cl': 'close', 'ct': 'court', 'sq': 'square', 'tce': 'terrace',
         'st': 'street', 'hwy': 'highway'}
 # Applied to folded text, where '376-378', '4/9' and '12 & 14' read '376 378', '4 9', '12 and 14'.
-NUM_STREET = re.compile(r'^(?:unit|units|shop|kiosk|flat)?\s*(\d+)[a-z]?(?:\s+(?:and\s+|to\s+)?\d+[a-z]?)?\s+([a-z][a-z\s]+)$')
+# A letter is any letter fold() keeps, so 'ø' and 'ß' count ('Bjørnstjerne Bjørnsons gate 5').
+L = r'[^\W\d_]'
+NUM_STREET = re.compile(rf'^(?:unit|units|shop|kiosk|flat)?\s*(\d+)(?:bis|ter|[a-z])?(?:\s+(?:and\s+|to\s+)?\d+[a-z]?)?'
+                        rf'\s+({L}(?:{L}|\s)+)$')
+# Most of mainland Europe writes the number after the street: 'Myllypurontie 1', 'Mannerheimintie 12 B 5'
+# (staircase B, flat 5), 'Rue Neuve 123'. Read only in those countries: in Britain 'Blue 30, Canvey Road'
+# and 'Sutherland House, 1759 London Road' are a unit and a house number (12 Dec).
+STREET_NUM = re.compile(rf'^({L}(?:{L}|\s)*?)\s+(\d+)(?:bis|ter|[a-z])?(?:\s+(?:and\s+|to\s+)?\d+[a-z]?)?'
+                        r'(?:\s+(?:[a-z]|bte|bus|boite)(?:\s+\d+)?)?$')
+NOT_STREET = {'unit', 'units', 'shop', 'kiosk', 'flat', 'suite', 'ste', 'office', 'floor', 'level', 'building',
+              'block', 'apartment', 'room', 'box', 'po box', 'p o box', 'pl', 'stand', 'gate', 'platform', 'door',
+              'terminal', 'kerros', 'krs', 'huone', 'talo', 'porras', 'rappu', 'plan', 'etasje', 'etage', 'bus',
+              'boite', 'postbus', 'bte'}
+LEAD_NUMBERS = re.compile(r'^(\d+)(?:\s(\d+))?\s')
+# Countries whose addresses put the number after the street.
+STREET_FIRST = {'AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'HR', 'HU', 'IS', 'IT', 'LT', 'LV', 'NL', 'NO',
+                'PL', 'PT', 'SE', 'SI', 'SK'}
+# The country of the area being built; assemble.build() sets it. None reads addresses as Britain does.
+ADDRESS_COUNTRY = {'country': None}
+
+
+def address_country(country):
+    ADDRESS_COUNTRY['country'] = country
+
+
+def join_address(housenumber, street, country=None):
+    """'12 High Street' in Britain, Ireland and France; 'Myllypurontie 1' where the street comes first."""
+    parts = (street, housenumber) if country in STREET_FIRST else (housenumber, street)
+    return ' '.join(x for x in parts if x) or None
+
+
+def postal(seg, first, street_first):
+    """True when a folded segment starts with a postcode, not a house number: five digits ('00920
+    helsinki', '75001 paris') or a leading zero ('0150 oslo'); where the street comes first also
+    'ddd dd' ('113 22 stockholm') and four digits after the first part ('Rue Neuve 123, 1000 Bruxelles')."""
+    m = LEAD_NUMBERS.match(seg)
+    if not m:
+        return False
+    a, b = m.groups()
+    return len(a) >= 5 or a.startswith('0') or (street_first and (
+        (len(a) == 3 and b is not None and len(b) == 2) or (len(a) == 4 and not first)))
 
 
 def addr_key(*parts):
-    """('376', 'london road') from '376-378 London Road' and similar; None when no number+street."""
-    for text in parts:
-        for seg in (text or '').split(','):
-            m = NUM_STREET.match(fold(seg))
-            if m:
-                return m.group(1) + ' ' + ' '.join(ABBR.get(w, w) for w in m.group(2).split())
+    """('376', 'london road') from '376-378 London Road' and similar; '1 myllypurontie' from
+    'Myllypurontie 1, 00920 Helsinki' in Finland; None when no number+street."""
+    country = ADDRESS_COUNTRY['country']
+    segs = [fold(seg) for text in parts for seg in (text or '').split(',')]
+    if country in STREET_FIRST:
+        for seg in segs:
+            m = STREET_NUM.match(seg)
+            if m and m.group(1).strip() not in NOT_STREET:
+                return m.group(2) + ' ' + ' '.join(ABBR.get(w, w) for w in m.group(1).split())
+    for n, seg in enumerate(segs):
+        m = NUM_STREET.match(seg)
+        if m and not (country not in (None, 'GB') and postal(seg, n == 0, country in STREET_FIRST)):
+            return m.group(1) + ' ' + ' '.join(ABBR.get(w, w) for w in m.group(2).split())
     return None
 
 
