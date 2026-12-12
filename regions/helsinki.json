@@ -1,0 +1,23 @@
+{
+  "id": "helsinki",
+  "name": "Helsinki",
+  "country": "FI",
+  "tz": "Europe/Helsinki",
+  "osm_relation": 34914,
+  "bbox": [
+    59.92249,
+    24.7828,
+    60.29785,
+    25.25451
+  ],
+  "area": "areas/helsinki.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/finland"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "helsingfors",
+    "helsinki"
+  ]
+}

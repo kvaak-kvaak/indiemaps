@@ -1,0 +1,22 @@
+{
+  "id": "oslo",
+  "name": "Oslo",
+  "country": "NO",
+  "tz": "Europe/Oslo",
+  "osm_relation": 2775550,
+  "bbox": [
+    59.80931,
+    10.48917,
+    60.13511,
+    10.95139
+  ],
+  "area": "areas/oslo.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/norway"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "oslo"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "brussels",
+  "name": "Brussels",
+  "country": "BE",
+  "tz": "Europe/Brussels",
+  "osm_relation": 54094,
+  "bbox": [
+    50.76368,
+    4.24377,
+    50.9139,
+    4.48227
+  ],
+  "area": "areas/brussels.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/belgium"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "brussel",
+    "brussels",
+    "bruxelles"
+  ]
+}

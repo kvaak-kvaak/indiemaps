@@ -1,0 +1,25 @@
+{
+  "id": "dublin",
+  "name": "Dublin",
+  "country": "IE",
+  "tz": "Europe/Dublin",
+  "osm_relation": 1109531,
+  "bbox": [
+    53.29873,
+    -6.38703,
+    53.41054,
+    -6.11488
+  ],
+  "area": "areas/dublin.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/ireland-and-northern-ireland"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "atha",
+    "baile",
+    "cliath",
+    "dublin"
+  ]
+}

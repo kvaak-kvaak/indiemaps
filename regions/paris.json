@@ -1,0 +1,22 @@
+{
+  "id": "paris",
+  "name": "Paris",
+  "country": "FR",
+  "tz": "Europe/Paris",
+  "osm_relation": 7444,
+  "bbox": [
+    48.81558,
+    2.22417,
+    48.90216,
+    2.46976
+  ],
+  "area": "areas/paris.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/france/ile-de-france"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "paris"
+  ]
+}

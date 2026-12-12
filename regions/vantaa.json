@@ -1,0 +1,23 @@
+{
+  "id": "vantaa",
+  "name": "Vantaa",
+  "country": "FI",
+  "tz": "Europe/Helsinki",
+  "osm_relation": 34920,
+  "bbox": [
+    60.23723,
+    24.74624,
+    60.40125,
+    25.19307
+  ],
+  "area": "areas/vantaa.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/finland"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "vanda",
+    "vantaa"
+  ]
+}

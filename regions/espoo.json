@@ -1,0 +1,23 @@
+{
+  "id": "espoo",
+  "name": "Espoo",
+  "country": "FI",
+  "tz": "Europe/Helsinki",
+  "osm_relation": 36097,
+  "bbox": [
+    59.90109,
+    24.49929,
+    60.36391,
+    24.94231
+  ],
+  "area": "areas/espoo.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/finland"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "esbo",
+    "espoo"
+  ]
+}

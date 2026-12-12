@@ -1,0 +1,22 @@
+{
+  "id": "stockholm",
+  "name": "Stockholm",
+  "country": "SE",
+  "tz": "Europe/Stockholm",
+  "osm_relation": 398021,
+  "bbox": [
+    59.22725,
+    17.76069,
+    59.44028,
+    18.20008
+  ],
+  "area": "areas/stockholm.geojson",
+  "halo_m": 500,
+  "geofabrik": [
+    "europe/sweden"
+  ],
+  "overture_min_confidence": 0.77,
+  "locality_words": [
+    "stockholm"
+  ]
+}
