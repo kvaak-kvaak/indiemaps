@@ -14,3 +14,45 @@ groups:
     codes: [E06000033, E06000034, E07000066, E07000067, E07000068, E07000069, E07000070, E07000071,
             E07000072, E07000073, E07000074, E07000075, E07000076, E07000077]
     locality_words: [essex]
+
+# Outside Great Britain (12 Dec): OpenStreetMap's administrative boundaries, by name and admin_level
+# or by Wikidata id within the country. The first area or areas of each country.
+osm_groups:
+  - name: Finland
+    country: FI
+    tz: Europe/Helsinki
+    geofabrik: [europe/finland]
+    areas:
+      - {id: helsinki, name: Helsinki, admin_level: 8, locality_words: [helsingfors]}
+      - {id: espoo, name: Espoo, admin_level: 8, locality_words: [esbo]}
+      - {id: vantaa, name: Vantaa, admin_level: 8, locality_words: [vanda]}
+  - name: Sweden
+    country: SE
+    tz: Europe/Stockholm
+    geofabrik: [europe/sweden]
+    areas:
+      - {id: stockholm, name: Stockholms kommun, admin_level: 7, label: Stockholm}
+  - name: Norway
+    country: NO
+    tz: Europe/Oslo
+    geofabrik: [europe/norway]
+    areas:
+      - {id: oslo, name: Oslo, admin_level: 7}
+  - name: Belgium
+    country: BE
+    tz: Europe/Brussels
+    geofabrik: [europe/belgium]
+    areas:
+      - {id: brussels, wikidata: Q240, label: Brussels, locality_words: [bruxelles, brussel]}
+  - name: France
+    country: FR
+    tz: Europe/Paris
+    geofabrik: [europe/france/ile-de-france]
+    areas:
+      - {id: paris, name: Paris, admin_level: 8}
+  - name: Ireland
+    country: IE
+    tz: Europe/Dublin
+    geofabrik: [europe/ireland-and-northern-ireland]
+    areas:
+      - {id: dublin, name: Dublin City, admin_level: 6, label: Dublin, locality_words: [baile, atha, cliath]}

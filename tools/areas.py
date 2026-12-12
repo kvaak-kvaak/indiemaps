@@ -1,4 +1,5 @@
-"""Region files from ONS local authority boundaries (OGL; contains OS data). Runs on Actions only.
+"""Region files from ONS local authority boundaries (OGL; contains OS data) for Great Britain, and
+from OpenStreetMap's administrative boundaries (ODbL) elsewhere. Runs on Actions only.
 
     python tools/areas.py regions/areas.yaml regions/
 
@@ -46,10 +47,79 @@ def boundaries(url, codes):
     return doc['features']
 
 
+OVERPASS = 'https://overpass-api.de/api/interpreter'
+
+
+def osm_boundary(country, spec):
+    """(relation id, name, shapely geometry) of one administrative area from Overpass, by
+    {name, admin_level} or {wikidata} within the country."""
+    from shapely.geometry import LineString
+    from shapely.ops import polygonize, unary_union
+    if 'wikidata' in spec:
+        sel = f'rel(area.c)["boundary"="administrative"]["wikidata"="{spec["wikidata"]}"];'
+    else:
+        sel = f'rel(area.c)["boundary"="administrative"]["admin_level"="{spec["admin_level"]}"]["name"="{spec["name"]}"];'
+    q = f'[out:json][timeout:180];area["ISO3166-1"="{country}"]["admin_level"="2"]->.c;{sel}out geom;'
+    doc = json.loads(http_get(OVERPASS + '?' + urllib.parse.urlencode(dict(data=q)), timeout=240, tries=3))
+    rels = [e for e in doc.get('elements', []) if e['type'] == 'relation']
+    if len(rels) != 1:
+        raise RuntimeError(f'OSM boundary {spec} in {country}: {len(rels)} relations '
+                           f'{[(e["id"], e.get("tags", {}).get("name")) for e in rels]}')
+    rel = rels[0]
+    lines = {'outer': [], 'inner': []}
+    for m in rel.get('members', []):
+        if m['type'] == 'way' and m.get('geometry') and m.get('role', 'outer') in ('outer', 'inner', ''):
+            lines['inner' if m.get('role') == 'inner' else 'outer'].append(
+                LineString([(g['lon'], g['lat']) for g in m['geometry']]))
+    outer = unary_union(list(polygonize(unary_union(lines['outer']))))
+    inner = unary_union(list(polygonize(unary_union(lines['inner'])))) if lines['inner'] else None
+    geom = (outer.difference(inner) if inner is not None else outer).buffer(0).simplify(0.0001, preserve_topology=True)
+    if geom.is_empty:
+        raise RuntimeError(f'OSM boundary {spec} in {country}: rings did not close')
+    return rel['id'], rel.get('tags', {}).get('name'), geom
+
+
+def osm_areas(conf, out):
+    """Region files for the osm_groups of areas.yaml (outside Great Britain)."""
+    import time
+    errors = []
+    for g in conf.get('osm_groups', []):
+        for a in g['areas']:
+            try:
+                rid, name, geom = osm_boundary(g['country'], a)
+            except Exception as err:
+                errors.append(f"{a['id']}: {err}")
+                print(errors[-1], flush=True)
+                continue
+            finally:
+                time.sleep(5)  # one Overpass query at a time, with room between them
+            old_path = out / f"{a['id']}.json"
+            old = json.loads(old_path.read_text()) if old_path.exists() else {}
+            w, s, e, n = geom.bounds
+            region = dict(
+                id=a['id'], name=a.get('label') or name, country=g['country'], tz=g['tz'], osm_relation=rid,
+                bbox=[round(s, 5), round(w, 5), round(n, 5), round(e, 5)], area=f"areas/{a['id']}.geojson", halo_m=500,
+                geofabrik=g['geofabrik'], overture_min_confidence=0.77,
+                locality_words=sorted(set(g.get('locality_words', [])) | set(a.get('locality_words', []))
+                                      | set(fold(a.get('label') or name).split()) - {'and', 'of', 'the'}),
+            )
+            region.update({k: old[k] for k in KEEP if k in old})
+            (out / 'areas').mkdir(parents=True, exist_ok=True)
+            (out / 'areas' / f"{a['id']}.geojson").write_text(json.dumps(dict(
+                type='Feature', properties=dict(osm_relation=rid, name=name,
+                                                source='OpenStreetMap administrative boundary, ODbL'),
+                geometry=mapping(geom)), separators=(',', ':')) + '\n')
+            (out / f"{a['id']}.json").write_text(json.dumps(region, indent=2, ensure_ascii=False) + '\n')
+            print(f"{a['id']:28} r{rid}  {name}  {(out / 'areas' / (a['id'] + '.geojson')).stat().st_size // 1024} KB",
+                  flush=True)
+    return errors
+
+
 def main(conf_path, out):
     actions_only()
     conf = yaml.safe_load(Path(conf_path).read_text())
     out = Path(out)
+    errors = osm_areas(conf, out)
     fsa = {key(a['Name']): a['Name'] for a in json.loads(http_get(FSA, headers={'x-api-version': '2'}))['authorities']}
     areas = []
     for g in conf['groups']:
@@ -85,6 +155,8 @@ def main(conf_path, out):
         print(f"{a['id']:28} {a['code']}  {len(region['fsa_authorities'])} FSA  "
               f"{(out / 'areas' / (a['id'] + '.geojson')).stat().st_size // 1024} KB")
     print(len(areas), 'areas')
+    if errors:
+        raise SystemExit('OSM boundaries not found:\n' + '\n'.join(errors))
 
 
 if __name__ == '__main__':

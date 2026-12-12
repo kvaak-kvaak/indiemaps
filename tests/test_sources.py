@@ -51,7 +51,7 @@ def test_atp_zip_keeps_brands_in_country():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as z:
         z.writestr('output/tesco_gb.geojson', body)
-    rows, ledger = atp.read_zip(io.BytesIO(buf.getvalue()), 'GB')
+    rows, ledger = atp.read_zip(io.BytesIO(buf.getvalue()), 'GB')['GB']
     assert [r['ref'] for r in rows] == ['atp:tesco_gb/7']
     assert rows[0]['source_date'] == '2026-11-30' and rows[0]['tags']['shop'] == 'convenience'
     assert ledger['tesco_gb']['in_country'] == 1 and ledger['tesco_gb']['features'] == 2
@@ -279,3 +279,47 @@ def test_static_places_pin_from_osm_however_old(tmp_path):
     f = lambda tags: osm.normalize(dict(type='Feature', geometry=dict(type='Point', coordinates=[0.7, 51.5]),
                                         properties={'@type': 'node', '@id': 1, '@timestamp': '2020-01-01T00:00:00Z', **tags}))
     assert f({'amenity': 'toilets'})['name'] == 'Toilets' and f({'leisure': 'park'}) is None
+
+
+def test_atp_one_pass_serves_several_countries():
+    import io, zipfile
+    lines = [b'{"type":"FeatureCollection","dataset_attributes":{"@spider":"s"},"features":[\n']
+    pts = [(24.94, 60.17, 'FI', 'Helsinki shop'), (18.07, 59.33, None, 'Stockholm shop'), (10.75, 59.91, 'SE', 'Wrong')]
+    for lon, lat, cc, name in pts:
+        props = dict(name=name, shop='bakery', **({'addr:country': cc} if cc else {}))
+        lines.append(json.dumps(dict(type='Feature', geometry=dict(type='Point', coordinates=[lon, lat]),
+                                     properties=props)).encode() + b',\n')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('output/s.geojson', b''.join(lines).rstrip(b',\n') + b']}')
+    out = atp.read_zip(io.BytesIO(buf.getvalue()), ['FI', 'SE', 'NO'])
+    assert [r['name'] for r in out['FI'][0]] == ['Helsinki shop']
+    assert [r['name'] for r in out['SE'][0]] == ['Stockholm shop']
+    # Norway's box takes in Stockholm: a point without a country stays until the area's own box drops it.
+    # Oslo's point says SE, so it isn't Norway's, and it is outside Sweden's box.
+    assert [r['name'] for r in out['NO'][0]] == ['Stockholm shop']
+
+
+def test_area_box_is_current_only_for_the_same_extracts_box_and_newer_data(tmp_path):
+    from builder.common import grow
+    region = dict(id='helsinki', bbox=[60.1, 24.8, 60.3, 25.2], halo_m=500, geofabrik=['europe/finland'])
+    pbf, meta = osm.box_paths(tmp_path, 'helsinki')
+    pbf.parent.mkdir(parents=True)
+    pbf.write_bytes(b'x')
+    box = [round(x, 6) for x in grow(region['bbox'], region['halo_m'])]
+    rec = dict(extract='europe/finland', replication='2026-12-11T20:21:13Z')
+    meta.write_text(json.dumps(dict(region='helsinki', box=box, extracts=[rec])))
+    assert osm.box_current(region, tmp_path, {'europe/finland': '2026-12-11T20:21:13Z'})
+    assert not osm.box_current(region, tmp_path, {'europe/finland': '2026-12-12T20:21:13Z'})
+    assert not osm.box_current(region, tmp_path, {'europe/finland': None})
+    assert not osm.box_current(dict(region, halo_m=900), tmp_path, {'europe/finland': '2026-12-11T20:21:13Z'})
+    key = osm.boxes_key(tmp_path)
+    meta.write_text(json.dumps(dict(region='helsinki', box=box, extracts=[dict(rec, replication='2026-12-12T20:00:00Z')])))
+    assert osm.boxes_key(tmp_path) != key
+
+
+def test_gb_only_sources_skip_other_countries():
+    from builder.sources import ch, fsa
+    region = dict(id='helsinki', country='FI')
+    assert fsa.fetch(region, 'cache', 'out')['note'] == 'Great Britain only'
+    assert ch.fetch(region, 'cache', 'out')['note'] == 'Great Britain only'

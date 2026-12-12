@@ -13,7 +13,10 @@ POINT = re.compile(rb'"type":\s*"Point",\s*"coordinates":\s*\[(-?[\d.]+),\s*(-?[
 COLLECTED = re.compile(rb'"spider:collection_time":\s*"(\d{4}-\d{2}-\d{2})')
 LINEAGE = re.compile(rb'"(S_ATP_[A-Z_]+)"')
 SPIDER = re.compile(rb'"@spider":\s*"([^"]+)"')
-COUNTRY_BOX = {'GB': (49.8, 61.0, -8.7, 2.0), 'FI': (59.5, 70.2, 19.0, 31.6)}
+# (south, north, west, east); a feature also needs addr:country to agree when it has one.
+COUNTRY_BOX = {'GB': (49.8, 61.0, -8.7, 2.0), 'FI': (59.5, 70.2, 19.0, 31.6), 'SE': (55.0, 69.1, 10.9, 24.2),
+               'NO': (57.9, 71.3, 4.4, 31.2), 'BE': (49.4, 51.6, 2.5, 6.5), 'FR': (41.3, 51.2, -5.3, 9.7),
+               'IE': (51.4, 55.5, -10.7, -5.9)}
 KEEP_LINEAGE = {'S_ATP_BRANDS', None}
 SKIP_TAGS = ('ref', 'nsi_id', 'branch')
 BRAND_HOST_MIN = 5     # a website host is a brand's when it serves at least this many branches nationally...
@@ -87,10 +90,10 @@ def feature_props(line):
     return None
 
 
-def read_zip(path, country):
-    """National rows and a per-spider ledger from a run's output.zip."""
-    south, north, west, east = COUNTRY_BOX[country]
-    rows, ledger = [], {}
+def read_zip(path, countries):
+    """{country: (rows, ledger)} from a run's output.zip, in one pass."""
+    countries = [countries] if isinstance(countries, str) else list(countries)
+    out = {c: ([], {}) for c in countries}
     with zipfile.ZipFile(path) as z:
         for member in z.namelist():
             if not member.endswith('.geojson'):
@@ -104,30 +107,36 @@ def read_zip(path, country):
                 collected = m.group(1).decode() if m else None
                 m = SPIDER.search(head)
                 spider = m.group(1).decode() if m else spider
-                kept = total = 0
+                kept = dict.fromkeys(countries, 0)
+                total = 0
                 for line in f:
                     m = POINT.search(line)
                     if not m:
                         continue
                     total += 1
                     lon, lat = float(m.group(1)), float(m.group(2))
-                    if not (south < lat < north and west < lon < east):
+                    here = [c for c in countries if COUNTRY_BOX[c][0] < lat < COUNTRY_BOX[c][1]
+                            and COUNTRY_BOX[c][2] < lon < COUNTRY_BOX[c][3]]
+                    if not here:
                         continue
                     props = feature_props(line)
                     if props is None:
                         continue
-                    if str(props.get('addr:country') or country).upper() not in (country, 'UK' if country == 'GB' else country):
-                        continue
-                    if lineage not in KEEP_LINEAGE:
-                        kept += 1
-                        continue
-                    r = normalize(props, lat, lon, spider, collected)
-                    if r:
-                        rows.append(r)
-                        kept += 1
-                if kept:
-                    ledger[spider] = dict(lineage=lineage, collected=collected, in_country=kept, features=total)
-    return rows, ledger
+                    said = str(props.get('addr:country') or '').upper()
+                    for c in here:
+                        if said and said not in (c, 'UK' if c == 'GB' else c):
+                            continue
+                        if lineage not in KEEP_LINEAGE:
+                            kept[c] += 1
+                            continue
+                        r = normalize(props, lat, lon, spider, collected)
+                        if r:
+                            out[c][0].append(r)
+                            kept[c] += 1
+                for c, n in kept.items():
+                    if n:
+                        out[c][1][spider] = dict(lineage=lineage, collected=collected, in_country=n, features=total)
+    return out
 
 
 def latest_run():
@@ -141,17 +150,24 @@ def latest_run():
         return runs[-1]
 
 
-def national(cache, country, run=None):
+def nationals(cache, countries, run=None):
+    """One download of the run's output.zip for every country not yet on hand: {country: path}."""
     actions_only()
     run = run or latest_run()
-    path = Path(cache) / 'atp' / f'{country}-{run}.parquet'
-    if not path.exists():
+    paths = {c: Path(cache) / 'atp' / f'{c}-{run}.parquet' for c in countries}
+    todo = [c for c, p in paths.items() if not p.exists()]
+    if todo:
         z = download(f'https://alltheplaces-data.openaddresses.io/runs/{run}/output.zip', Path(cache) / 'atp' / f'{run}.zip')
-        rows, ledger = read_zip(z, country)
-        write_rows(rows, path)
-        write_json(dict(run=run, country=country, spiders=ledger), path.with_suffix('.ledger.json'))
+        for c, (rows, ledger) in read_zip(z, todo).items():
+            write_rows(rows, paths[c])
+            write_json(dict(run=run, country=c, spiders=ledger), paths[c].with_suffix('.ledger.json'))
         z.unlink()
-    return run, path
+    return run, paths
+
+
+def national(cache, country, run=None):
+    run, paths = nationals(cache, [country], run)
+    return run, paths[country]
 
 
 def fetch(region, cache, out):

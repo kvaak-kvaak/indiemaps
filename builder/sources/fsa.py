@@ -42,6 +42,8 @@ def normalize(e):
 
 
 def fetch(region, cache, out):
+    if region['country'] != 'GB':
+        return dict(source='fsa', rows=0, note='Great Britain only')
     actions_only()
     wanted = {fold(n) for n in region['fsa_authorities']}
     auths = json.loads(http_get('https://api.ratings.food.gov.uk/Authorities', headers=API))['authorities']

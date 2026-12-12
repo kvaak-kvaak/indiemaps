@@ -1,5 +1,6 @@
 name: areas
-# Region files from ONS boundaries (tools/areas.py). The result is an artifact to review and commit.
+# Region files from ONS boundaries in Great Britain and OSM boundaries elsewhere (tools/areas.py).
+# The result is an artifact to review and commit.
 on:
   push:
     branches: [main]
@@ -20,6 +21,7 @@ jobs:
       - run: python -m pip install --quiet -r requirements.txt
       - run: python tools/areas.py regions/areas.yaml regions
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: regions
           path: regions/

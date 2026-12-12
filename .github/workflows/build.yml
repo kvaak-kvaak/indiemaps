@@ -1,7 +1,8 @@
 name: build
 # Runs every Monday night, on pushes to main (the default branch since 9 Dec, D9) and by hand.
-#   prepare  national downloads once per run: AllThePlaces, Companies House, Geofabrik extracts,
-#            OS Open Names and Code-Point Open (once per OS release)
+#   prepare  national downloads once per run: AllThePlaces (every country in the run), Companies
+#            House, OS Open Names and Code-Point Open (once per OS release), and each area's OSM box
+#            cut from Geofabrik's extracts (only those Geofabrik has updated)
 #   extracts only when prepare could not get an OSM extract: another runner tries
 #   area     one job per area in regions/build.yaml: fetch the rest, build, package
 #   publish  one release with every area that passed; the test manifest keeps the last good
@@ -32,6 +33,7 @@ jobs:
     timeout-minutes: 60
     outputs:
       areas: ${{ steps.plan.outputs.areas }}
+      countries: ${{ steps.plan.outputs.countries }}
       atp: ${{ steps.atp.outputs.run }}
       ch: ${{ steps.ch.outputs.date }}
       os: ${{ steps.os.outputs.version }}
@@ -61,11 +63,13 @@ jobs:
       - name: Newest OS Open Names and Code-Point Open
         id: os
         run: echo "version=$(python -c 'from builder.sources.osnames import latest; print(latest())' 2>/dev/null || echo unknown)" >> "$GITHUB_OUTPUT"
-      - name: National AllThePlaces file, once per run
+      - name: National AllThePlaces files, once per run
         uses: actions/cache@v4
         with:
-          path: cache/atp/GB-*
-          key: atp-v2-GB-${{ steps.atp.outputs.run }}
+          path: |
+            cache/atp/*.parquet
+            cache/atp/*.ledger.json
+          key: atp-v3-${{ steps.plan.outputs.countries }}-${{ steps.atp.outputs.run }}
       - name: National Companies House file, once per snapshot
         uses: actions/cache@v4
         with:
@@ -76,23 +80,23 @@ jobs:
         with:
           path: cache/os/GB-*.parquet
           key: os-names-v1-${{ steps.os.outputs.version }}
-      - name: OSM extracts, last good kept for fallback
+      - name: OSM area boxes, last good kept for fallback
         id: osm
         uses: actions/cache/restore@v4
         with:
-          path: cache/osm/*.osm.pbf
-          key: osm-extracts-none
-          restore-keys: osm-extracts-
+          path: cache/osm/box
+          key: osm-boxes-none
+          restore-keys: osm-boxes-
       - name: Download what every area shares
         id: fetch
         env:
           AREAS: ${{ steps.plan.outputs.areas }}
         run: python -m builder.prepare fetch --cache cache
-      - name: Keep the extracts when one changed
+      - name: Keep the boxes when one changed
         if: steps.fetch.outputs.osm_key != steps.osm.outputs.cache-matched-key
         uses: actions/cache/save@v4
         with:
-          path: cache/osm/*.osm.pbf
+          path: cache/osm/box
           key: ${{ steps.fetch.outputs.osm_key }}
 
   # Geofabrik refuses some runners' addresses for minutes at a time (7 Dec): a second runner tries
@@ -116,17 +120,19 @@ jobs:
           python -m pip install --quiet -r requirements.txt
       - uses: actions/cache/restore@v4
         with:
-          path: cache/osm/*.osm.pbf
+          path: cache/osm/box
           key: ${{ needs.prepare.outputs.osm_key }}
+          restore-keys: osm-boxes-
       - name: Try again from this runner
         id: retry
         env:
           MISSING: ${{ needs.prepare.outputs.osm_missing }}
+          AREAS: ${{ needs.prepare.outputs.areas }}
         run: python -m builder.prepare extracts --cache cache
       - if: steps.retry.outputs.osm_key != needs.prepare.outputs.osm_key
         uses: actions/cache/save@v4
         with:
-          path: cache/osm/*.osm.pbf
+          path: cache/osm/box
           key: ${{ steps.retry.outputs.osm_key }}
 
   area:
@@ -153,8 +159,10 @@ jobs:
           python -m pip install --quiet -r requirements.txt
       - uses: actions/cache/restore@v4
         with:
-          path: cache/atp/GB-*
-          key: atp-v2-GB-${{ needs.prepare.outputs.atp }}
+          path: |
+            cache/atp/*.parquet
+            cache/atp/*.ledger.json
+          key: atp-v3-${{ needs.prepare.outputs.countries }}-${{ needs.prepare.outputs.atp }}
       - uses: actions/cache/restore@v4
         with:
           path: cache/ch/GB-*.parquet
@@ -165,12 +173,12 @@ jobs:
           path: cache/os/GB-*.parquet
           key: os-names-v1-${{ needs.prepare.outputs.os }}
           restore-keys: os-names-v1-
-      - name: OSM extracts as prepare (or the retry) left them; never downloaded here
+      - name: OSM area boxes as prepare (or the retry) cut them; never downloaded here
         uses: actions/cache/restore@v4
         with:
-          path: cache/osm/*.osm.pbf
+          path: cache/osm/box
           key: ${{ needs.extracts.outputs.osm_key || needs.prepare.outputs.osm_key }}
-          restore-keys: osm-extracts-
+          restore-keys: osm-boxes-
       - name: Overpass answers for this area, last good kept for fallback
         uses: actions/cache@v4
         with:

@@ -109,6 +109,8 @@ def districts(region, out):
 
 
 def fetch(region, cache, out):
+    if region['country'] != 'GB':
+        return dict(source='ch', rows=0, note='Great Britain only')
     actions_only()
     wanted = districts(region, out)
     if not wanted:

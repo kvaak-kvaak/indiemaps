@@ -211,15 +211,24 @@ def geofabrik(region, cache, failed, forced):
     return got
 
 
-def from_extracts(got, box, tmp, fallback):
-    """Rows and extract records from Geofabrik PBFs, through osmium."""
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        while chunk := f.read(1 << 22):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def record(ex, pbf, url):
+    """What the snapshot says about one extract."""
+    return dict(extract=ex, replication=run(STAMP + [str(pbf)]), bytes=pbf.stat().st_size, sha256=sha256(pbf), url=url)
+
+
+def cut(got, box, tmp, poi):
+    """The box from the extracts in got, place tags only, into poi."""
     s, w, n, e = box
-    parts, extracts = [], []
-    for ex, (pbf, url) in got.items():
-        stamp = run(STAMP + [str(pbf)])
-        sha = hashlib.sha256(pbf.read_bytes()).hexdigest()
-        extracts.append(dict(extract=ex, replication=stamp, bytes=pbf.stat().st_size, sha256=sha, url=url,
-                             **({'fallback': fallback[ex]} if ex in fallback else {})))
+    parts = []
+    for ex, (pbf, _) in got.items():
         part = tmp / (ex.replace('/', '_') + '.part.pbf')
         run(['osmium', 'extract', '-b', f'{w},{s},{e},{n}', '-s', 'smart', str(pbf), '-o', str(part), '--overwrite'])
         parts.append(part)
@@ -228,8 +237,13 @@ def from_extracts(got, box, tmp, fallback):
         run(['osmium', 'merge', *map(str, parts), '-o', str(box_pbf), '--overwrite'])
     else:
         parts[0].replace(box_pbf)
-    run(['osmium', 'tags-filter', str(box_pbf), *FILTERS, '-o', str(tmp / 'poi.pbf'), '--overwrite'])
-    run(['osmium', 'export', str(tmp / 'poi.pbf'), '-f', 'geojsonseq', '-x', 'print_record_separator=false',
+    run(['osmium', 'tags-filter', str(box_pbf), *FILTERS, '-o', str(poi), '--overwrite'])
+    for x in parts + [box_pbf]:
+        x.unlink(missing_ok=True)
+
+
+def read_pbf(poi, tmp):
+    run(['osmium', 'export', str(poi), '-f', 'geojsonseq', '-x', 'print_record_separator=false',
          '-a', 'type,id,timestamp,version', '-o', str(tmp / 'poi.geojsonseq'), '--overwrite'])
     rows = []
     with (tmp / 'poi.geojsonseq').open() as f:
@@ -237,7 +251,63 @@ def from_extracts(got, box, tmp, fallback):
             r = normalize(json.loads(line))
             if r:
                 rows.append(r)
-    return rows, extracts
+    return rows
+
+
+def from_extracts(got, box, tmp, fallback):
+    """Rows and extract records from Geofabrik PBFs, through osmium."""
+    extracts = [dict(record(ex, pbf, url), **({'fallback': fallback[ex]} if ex in fallback else {}))
+                for ex, (pbf, url) in got.items()]
+    cut(got, box, tmp, tmp / 'poi.pbf')
+    return read_pbf(tmp / 'poi.pbf', tmp), extracts
+
+
+# Area boxes (12 Dec): the prepare job cuts each area's box, place tags only, once per run, so an
+# area job never holds a whole country's extract (Norway's is over 1 GB).
+def box_paths(cache, rid):
+    d = Path(cache) / 'osm' / 'box'
+    return d / f'{rid}.osm.pbf', d / f'{rid}.json'
+
+
+def box_meta(region, cache):
+    """The area's box record when it matches the region's extracts and box, else None."""
+    pbf, meta = box_paths(cache, region['id'])
+    if not (pbf.exists() and meta.exists()):
+        return None
+    m = json.loads(meta.read_text())
+    want = [round(x, 6) for x in grow(region['bbox'], region['halo_m'])]
+    if [x['extract'] for x in m['extracts']] != list(region['geofabrik']) or m['box'] != want:
+        return None
+    return m
+
+
+def cut_box(region, got, records, cache):
+    """cache/osm/box/<id>.osm.pbf and .json from the region's extracts in got."""
+    pbf, meta = box_paths(cache, region['id'])
+    tmp = pbf.parent / f'{region["id"]}.tmp'
+    tmp.mkdir(parents=True, exist_ok=True)
+    box = [round(x, 6) for x in grow(region['bbox'], region['halo_m'])]
+    cut({ex: got[ex] for ex in region['geofabrik']}, box, tmp, pbf)
+    tmp.rmdir()
+    write_json(dict(region=region['id'], box=box, extracts=[records[ex] for ex in region['geofabrik']]), meta)
+
+
+def box_current(region, cache, published_at):
+    """True when the area's box is as new as Geofabrik's newest extracts (no download needed)."""
+    m = box_meta(region, cache)
+    if not m:
+        return False
+    for x in m['extracts']:
+        newest = published_at.get(x['extract'])
+        if not newest or age_hours(x['replication']) > age_hours(newest) + 0.01:
+            return False
+    return True
+
+
+def boxes_key(cache):
+    """Cache key of the boxes on hand: saved again only when one changed."""
+    metas = sorted((p.name, p.read_text()) for p in (Path(cache) / 'osm' / 'box').glob('*.json'))
+    return 'osm-boxes-' + hashlib.sha1(json.dumps(metas).encode()).hexdigest()[:16]
 
 
 def fetch(region, cache, out):
@@ -247,9 +317,21 @@ def fetch(region, cache, out):
     tmp = Path(out) / 'osm.tmp'
     tmp.mkdir(parents=True, exist_ok=True)
     failed = {}
-    got = geofabrik(region, cache, failed, os.environ.get('OSM_VIA') == 'overpass')
     note, fallback = None, {}
     raw_rows = None
+    forced = os.environ.get('OSM_VIA') == 'overpass'
+    if os.environ.get(SHARED):
+        # The prepare (or extracts) job cut this area's box; nothing is downloaded here.
+        m = None if forced else box_meta(region, cache)
+        got = {}
+        if m:
+            raw_rows = read_pbf(box_paths(cache, region['id'])[0], tmp)
+            extracts = [dict(x, url='prepared box') for x in m['extracts']]
+        else:
+            failed = {ex: 'Overpass forced for this build' if forced else 'no box from the prepare or extracts job'
+                      for ex in region['geofabrik']}
+    else:
+        got = geofabrik(region, cache, failed, forced)
     saved = Path(cache) / 'osm' / f'overpass-{region.get("id", "region")}.parquet'
     saved_meta = saved.with_suffix('.json')
     if failed:

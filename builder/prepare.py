@@ -11,7 +11,6 @@ from the previous manifest, which still points at the release it was built in. p
 what needs a look; the workflow turns it into a GitHub issue.
 """
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -28,7 +27,7 @@ REPORT_FILES = ('report.md', 'report.json', 'answer-key.json', 'positions-review
 
 
 def plan(which='build'):
-    """Areas from regions/build.yaml or regions/crawl.yaml, unless named in $ASKED."""
+    """Areas from regions/build.yaml or regions/crawl.yaml, unless named in $ASKED; and their countries."""
     import yaml
     asked = (os.environ.get('ASKED') or '').split()
     areas = asked or yaml.safe_load((REGIONS / f'{which}.yaml').read_text())['areas']
@@ -36,18 +35,21 @@ def plan(which='build'):
     if missing:
         raise SystemExit(f'No region file for {missing}')
     print('areas=' + json.dumps(areas))
+    print('countries=' + '-'.join(sorted({json.loads((REGIONS / f'{a}.json').read_text())['country'] for a in areas})))
+
+
+def regions_for(areas):
+    return [json.loads((REGIONS / f'{a}.json').read_text()) for a in areas]
 
 
 def fetch(cache):
     from builder.common import actions_only
-    from builder.sources import atp, ch, osm, osnames
+    from builder.sources import atp, ch, osnames
     actions_only()
-    areas = json.loads(os.environ['AREAS'])
-    regions = [json.loads((REGIONS / f'{a}.json').read_text()) for a in areas]
-    names = sorted({x for r in regions for x in r.get('geofabrik', ())})
+    regions = regions_for(json.loads(os.environ['AREAS']))
     countries = sorted({r['country'] for r in regions})
     # Each step may fail on its own; the area jobs then fetch or fall back for themselves.
-    for what, step in [*((f'AllThePlaces {c}', lambda c=c: atp.national(cache, c)) for c in countries),
+    for what, step in [('AllThePlaces ' + ', '.join(countries), lambda: atp.nationals(cache, countries)),
                        ('Companies House', lambda: ch.national(cache) if 'GB' in countries else None),
                        ('OS names and postcodes', lambda: osnames.national(cache) if 'GB' in countries else None)]:
         try:
@@ -55,37 +57,62 @@ def fetch(cache):
         except Exception:
             traceback.print_exc()
             print(f'{what}: failed here; the area jobs will try again', flush=True)
-    failed, got = {}, {}
-    try:
-        got = osm.geofabrik(dict(geofabrik=names), cache, failed, False)
-    except Exception:
-        traceback.print_exc()
-    print('Geofabrik', {ex: url for ex, (_, url) in got.items()}, failed or '', flush=True)
-    output('osm_missing', ' '.join(sorted(set(names) - set(got))))
+    missing = boxes(regions, cache)
+    output('osm_missing', ' '.join(missing))
     output('osm_key', osm_key(cache))
 
 
-def osm_key(cache):
-    """Cache key of the extracts on hand, from their replication times: saved again only when one changed."""
+def boxes(regions, cache, only=None):
+    """Cut the box of every area whose extracts Geofabrik has updated since its box was cut, from
+    fresh downloads; returns the extracts that could not be downloaded. Only `only` when given."""
     from builder.sources import osm
-    stamps = sorted((p.name, osm.run(osm.STAMP + [str(p)])) for p in (Path(cache) / 'osm').glob('*.osm.pbf'))
-    return 'osm-extracts-' + hashlib.sha1(json.dumps(stamps).encode()).hexdigest()[:16]
+    names = sorted({x for r in regions for x in r['geofabrik']} & set(only or [x for r in regions for x in r['geofabrik']]))
+    published = {ex: osm.published(ex) for ex in names}
+    stale = [r for r in regions if set(r['geofabrik']) & set(names) and not osm.box_current(r, cache, published)]
+    wanted = sorted({x for r in stale for x in r['geofabrik']})
+    print(f'OSM: {len(regions) - len(stale)} area boxes current; {len(stale)} to cut from {wanted or "nothing"}', flush=True)
+    failed, got = {}, {}
+    # One extract at a time, deleted once its areas are cut: a country's file can pass 1 GB.
+    for ex in wanted:
+        try:
+            got.update(osm.geofabrik(dict(geofabrik=[ex]), cache, failed, False))
+        except Exception as err:
+            traceback.print_exc()
+            failed[ex] = str(err)
+        if ex not in got:
+            continue
+        records = {ex: osm.record(ex, *got[ex])}
+        done = [r for r in stale if r['geofabrik'] == [ex]]
+        for r in done:
+            osm.cut_box(r, got, records, cache)
+        print(f'{ex}: cut {[r["id"] for r in done]}', flush=True)
+        got[ex][0].unlink()
+        del got[ex]
+    # An area over more than one extract (none yet) would need them together; it then falls back.
+    multi = [r['id'] for r in stale if len(r['geofabrik']) > 1]
+    if multi:
+        print(f'OSM: areas over several extracts are not cut here: {multi}', flush=True)
+    print('Geofabrik failures:', failed or 'none', flush=True)
+    return sorted(failed)
+
+
+def osm_key(cache):
+    from builder.sources import osm
+    return osm.boxes_key(cache)
 
 
 def extracts(cache):
     """Geofabrik refuses some runners' addresses for minutes at a time (7 Dec: two runners refused, a
-    third served). A second runner tries the extracts the first could not get, a few rounds, so the
-    area jobs share one download instead of each trying on its own."""
+    third served). A second runner tries the extracts the first could not get, a few rounds, and
+    cuts those areas' boxes, so the area jobs share one download instead of each trying on its own."""
     import time
     from builder.common import actions_only
-    from builder.sources import osm
     actions_only()
+    regions = regions_for(json.loads(os.environ['AREAS']))
     wanted = (os.environ.get('MISSING') or '').split()
     for attempt in range(3):
-        failed = {}
-        osm.geofabrik(dict(geofabrik=wanted), cache, failed, False)
-        wanted = sorted(failed)
-        print(f'Round {attempt + 1}: still missing {wanted or "nothing"}', failed or '', flush=True)
+        wanted = boxes(regions, cache, only=wanted)
+        print(f'Round {attempt + 1}: still missing {wanted or "nothing"}', flush=True)
         if not wanted:
             break
         if attempt < 2:
