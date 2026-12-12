@@ -210,6 +210,7 @@ lost compared with today. Then:
 |---|---|
 | **Kartat** | Badges done (uncommitted). Next: manifest URL switch (step 4), country-wide search and details reader (step 5), "Still here?" and thumbs-up via Mangrove (step 5 onward) |
 | **Addresses** | Beyond Southend: London, Essex and the South East next, in the same order (PLAN 5.9) |
+| **Driving and multimodal** (later) | A category checklist in both apps, car parks off by default. Then car parks (named, not single spaces) go into the packs as static places (D21). EV chargers stay on the normal evidence rules: private networks come and go |
 | **Sources** | Michelin from OSM and Wikidata, Wikivoyage, Foursquare open places, Name Suggestion Index brand aliases (`research/reviews/SOURCES.md`) |
 
 ## What I need from you

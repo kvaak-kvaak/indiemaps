@@ -24,8 +24,10 @@ from builder import categories as C
 
 GROUP_WORDS = [(('hotel', 'hostel', 'guest_house'), 'lodging'),
                (('hospital', 'pharmacy', 'clinic', 'dentist', 'doctors'), 'health'),
-               (('museum', 'theatre', 'cinema', 'attraction', 'gallery'), 'culture'),
-               (('school', 'university', 'library', 'college'), 'edu'), (('park', 'garden'), 'park'),
+               (('museum', 'theatre', 'cinema', 'attraction', 'gallery', 'castle', 'monument', 'memorial', 'ruins',
+                 'fort', 'city_gate', 'manor', 'viewpoint', 'zoo', 'aquarium', 'theme_park'), 'culture'),
+               (('school', 'university', 'library', 'college', 'kindergarten'), 'edu'),
+               (('park', 'garden', 'playground', 'nature_reserve', 'beach'), 'park'),
                (('gym', 'fitness', 'sports', 'swimming'), 'sport'), (('fuel', 'charging_station'), 'fuel')]
 FOOD = {'restaurant', 'cafe', 'fast_food', 'pub', 'bar', 'ice_cream', 'food_court', 'biergarten', 'nightclub'}
 LANDMARK = {'hospital', 'university', 'museum', 'aerodrome', 'station'}

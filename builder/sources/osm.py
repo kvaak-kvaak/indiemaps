@@ -13,7 +13,8 @@ from builder import categories as C
 from builder.common import UA, actions_only, download, grow, inside, read_rows, row, write_json, write_rows
 
 LICENCE = 'ODbL-1.0'
-FILTERS = ['nwr/' + ','.join(C.POI_KEYS), 'nwr/railway=station,halt'] + [f'nwr/{p}:*' for p in C.LIFECYCLE]
+FILTERS = (['nwr/' + ','.join(C.POI_KEYS)] + [f'nwr/{k}=' + ','.join(sorted(C.STATIC[k])) for k in C.STATIC_KEYS]
+           + [f'nwr/{p}:*' for p in C.LIFECYCLE])
 TYPE = {'node': 'n', 'way': 'w', 'relation': 'r', 'n': 'n', 'w': 'w', 'r': 'r'}
 
 
@@ -34,7 +35,7 @@ def normalize(feature):
     closed = C.lifecycle(tags)
     if not (C.is_venue(tags) or closed):
         return None
-    name = tags.get('name') or tags.get('brand')
+    name = tags.get('name') or tags.get('brand') or C.UNNAMED.get(C.primary(tags))
     if not name:
         return None
     g = feature.get('geometry') or {}
@@ -108,10 +109,11 @@ def overpass_query(box):
     """The same features as FILTERS, for one box: tags, metadata and a centre for each, no geometry."""
     s, w, n, e = box
     keys = ''.join(f'nwr["{k}"];' for k in C.POI_KEYS)
+    keys += ''.join(f'nwr["{k}"~"^({"|".join(sorted(C.STATIC[k]))})$"];' for k in C.STATIC_KEYS)
     life = '|'.join(re.escape(p) for p in C.LIFECYCLE)
     # Modest declared limits: servers queue or refuse queries that ask for more.
     return (f'[out:json][timeout:300][maxsize:536870912][bbox:{s:.6f},{w:.6f},{n:.6f},{e:.6f}];'
-            f'({keys}nwr["railway"~"^(station|halt)$"];nwr[~"^({life}):"~"."];);out center meta;')
+            f'({keys}nwr[~"^({life}):"~"."];);out center meta;')
 
 
 def overpass_doc(raw):

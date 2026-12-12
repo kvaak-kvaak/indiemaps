@@ -205,8 +205,8 @@ Dates: `ROADMAP.md`.
   extract: 22 places move from search-only to pinned; nothing else
   changes. Answer key, named cases and presence labels are unchanged.
 
-**D16 (8 Dec 2026). OSM's mapping alone pins a station.** Open for the
-user to overrule.
+**D16 (8 Dec 2026). OSM's mapping alone pins a station.** Replaced by D21
+on 12 Dec.
 - **Covers:** railway stations and halts, public transport stations,
   airports and air terminals.
 - **Why:** they don't close like businesses, and OSM deletes demolished
@@ -280,3 +280,38 @@ most refusals (19%).
   monthly timer or a run by hand does.
 - **Kept:** robots.txt and its crawl delay, 0.5 s between hits to a host,
   at most 4 pages a site, an honest user agent with the project's link.
+
+**D21 (12 Dec 2026). Static places pin from OSM alone.** The user's rule;
+replaces D16.
+- **What:** OSM's mapping alone pins these, however old its last edit,
+  unless OSM marks them disused or demolished or they are private:
+  - transport: stations, bus and coach stations, ferry terminals, airports
+    (with an IATA code);
+  - education: schools, colleges, universities, nurseries;
+  - parks and outdoors: parks, gardens, nature reserves, playgrounds,
+    beaches;
+  - sights: attractions, museums, viewpoints, zoos, aquariums, theme
+    parks, castles, monuments, memorials (not plaques or benches), ruins,
+    forts;
+  - civic: town halls, libraries, hospitals, police and fire stations,
+    courts, places of worship, community centres, toilets;
+  - stays: hotels, campsites, caravan sites (OG's rule of 13-14 Oct).
+- **Not static:** banks, post offices and supermarkets (they close); art
+  galleries (most sell art; three of Southend's five were shops and one
+  "Former"); EV chargers (private networks come and go); shops and cafés
+  inside a station or attraction.
+- **Car parks:** later, with driving guidance and multimodal routes, once
+  the apps have a category checklist with car parks off by default.
+- **Unnamed:** toilets and playgrounds OSM leaves unnamed are called
+  "Toilets" and "Playground"; other unnamed features stay out.
+- **Stations online:** both apps draw stops live from Transitous with
+  departures. Sailfish hides our station pin under a matching Transitous
+  rail or metro stop and joins the two in search, so our pin matters most
+  offline.
+- **Southend, offline on build 33's inputs:** pins 1,985 → 2,052. The 67
+  gained are places of worship (23), parks and gardens (25), schools,
+  universities and libraries (9), and civic places and sights (10). None
+  lost; the answer key and named cases are unchanged. Toilets,
+  playgrounds, viewpoints, beaches, castles, monuments and the airport
+  weren't in the saved inputs: they arrive with the next fetch on
+  Actions. (D16 named airports, but they were never fetched.)

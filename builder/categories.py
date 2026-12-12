@@ -5,20 +5,38 @@ LIFECYCLE = ('disused', 'was', 'abandoned', 'closed', 'demolished', 'razed')
 
 # Mapped objects that are not places a person visits as a venue.
 NOT_VENUE = {
-    'amenity': {'post_box', 'bench', 'parking', 'parking_space', 'parking_entrance', 'toilets', 'telephone',
+    'amenity': {'post_box', 'bench', 'parking', 'parking_space', 'parking_entrance', 'telephone',
                 'waste_basket', 'bicycle_parking', 'recycling', 'vending_machine', 'charging_station', 'atm',
                 'shelter', 'drinking_water', 'grit_bin', 'waste_disposal', 'post_depot', 'parcel_locker',
                 'motorcycle_parking', 'bbq', 'clock', 'loading_dock', 'letter_box', 'water_point',
                 'bicycle_rental', 'public_bookcase', 'money_transfer', 'hunting_stand', 'feeding_place',
                 'lounger', 'fountain', 'watering_place', 'ticket_validator', 'compressed_air'},
-    'leisure': {'pitch', 'playground', 'picnic_table', 'slipway', 'track', 'firepit', 'outdoor_seating',
+    'leisure': {'pitch', 'picnic_table', 'slipway', 'track', 'firepit', 'outdoor_seating',
                 'common', 'bleachers', 'swimming_area', 'fitness_station', 'bandstand'},
-    'tourism': {'information', 'viewpoint', 'picnic_site', 'artwork'},
+    'tourism': {'information', 'picnic_site', 'artwork'},
 }
+# Static places (D21): they don't open and close like businesses, so OSM's mapping alone pins them,
+# however old its last edit. Not EV chargers (private networks come and go), and not car parks until
+# the apps have a category switch for them (with driving guidance).
+STATIC = {
+    'railway': {'station', 'halt'}, 'public_transport': {'station'}, 'aeroway': {'aerodrome', 'terminal'},
+    'amenity': {'bus_station', 'ferry_terminal', 'school', 'college', 'university', 'kindergarten', 'townhall',
+                'library', 'hospital', 'police', 'fire_station', 'courthouse', 'place_of_worship', 'community_centre',
+                'toilets'},
+    'leisure': {'park', 'garden', 'nature_reserve', 'playground'},
+    'natural': {'beach'},
+    'tourism': {'attraction', 'museum', 'viewpoint', 'zoo', 'aquarium', 'theme_park', 'hotel', 'camp_site',
+                'caravan_site'},
+    'historic': {'castle', 'monument', 'memorial', 'ruins', 'fort', 'city_gate', 'manor'},
+}
+# Keys read only for static places; the rest of STATIC is under POI_KEYS.
+STATIC_KEYS = ('railway', 'public_transport', 'aeroway', 'natural', 'historic')
+SMALL_MEMORIALS = {'plaque', 'blue_plaque', 'bench', 'stolperstein'}
+# Static places OSM often leaves unnamed get their kind as a name.
+UNNAMED = {('amenity', 'toilets'): 'Toilets', ('leisure', 'playground'): 'Playground'}
 # Never the target of a name match: shared names with nearby businesses are common.
 VETO = {'amenity': {'school', 'kindergarten', 'college', 'university', 'childcare'},
         'leisure': {'park', 'pitch', 'playground', 'nature_reserve', 'garden', 'common'}}
-STATION = {('railway', 'station'), ('railway', 'halt')}
 # A station, terminal, shopping centre or market lends its name to the shops inside it ('Gail's
 # Liverpool Street Station' is not the station): it is the target of an equal name only.
 HOST = {'railway': {'station', 'halt'}, 'public_transport': {'station'}, 'aeroway': {'terminal', 'aerodrome'},
@@ -31,10 +49,30 @@ def primary(tags):
         v = tags.get(k)
         if v and v not in ('yes', 'no'):
             return k, v
-    for k, v in STATION:
-        if tags.get(k) == v:
+    for k in STATIC_KEYS:
+        v = tags.get(k)
+        if v in STATIC[k] and not (k == 'aeroway' and v == 'aerodrome' and not tags.get('iata')) \
+                and not (k == 'historic' and v == 'memorial' and tags.get('memorial') in SMALL_MEMORIALS):
             return k, v
     return None
+
+
+BUSINESS_KEYS = {'amenity', 'shop', 'craft', 'office', 'healthcare', 'club'}
+
+
+def static(tags):
+    """A static place (D21), unless private: its main tag is in STATIC, or it is a station, airport,
+    beach or monument whose main tag is something else that isn't a business (the Pier Railway's
+    Shore station is tourism=light_railway; a station café is not the station)."""
+    tags = tags or {}
+    if tags.get('access') in ('private', 'no'):
+        return False
+    p = primary(tags)
+    if not p:
+        return False
+    if p[1] in STATIC.get(p[0], ()):
+        return True
+    return p[0] not in BUSINESS_KEYS and any(tags.get(k) in STATIC[k] for k in STATIC_KEYS)
 
 
 # Eating, drinking and food shops count as one kind: the register files a pub as a

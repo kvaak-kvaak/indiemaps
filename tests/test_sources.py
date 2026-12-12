@@ -131,7 +131,7 @@ def test_osm_mirrors_and_refetch_age():
 def test_overpass_query_and_response_checks():
     q = osm.overpass_query([51.5, 0.6, 51.6, 0.8])
     assert '[out:json]' in q and '[bbox:51.500000,0.600000,51.600000,0.800000]' in q and 'nwr["amenity"];' in q
-    assert '"^(station|halt)$"' in q and 'disused' in q and q.endswith('out center meta;')
+    assert '"railway"~"^(halt|station)$"' in q and '"historic"~' in q and 'disused' in q and q.endswith('out center meta;')
     ok = b'{"osm3s": {"timestamp_osm_base": "2026-12-06T09:59:58Z"}, "elements": []}'
     assert osm.overpass_doc(ok)[1] == '2026-12-06T09:59:58Z'
     with pytest.raises(RuntimeError, match='timed out'):
@@ -254,3 +254,28 @@ def test_a_cached_extract_as_new_as_geofabrik_s_is_not_fetched_again(tmp_path, m
     (tmp_path / 'osm' / 'a_b.osm.pbf').write_bytes(b'x')
     failed = {}
     assert osm.geofabrik({'geofabrik': ['a/b']}, tmp_path, failed, False)['a/b'][1] == 'cache' and not failed
+
+
+def test_static_places_pin_from_osm_however_old(tmp_path):
+    """D21: stations, schools, parks, sights, toilets... pin from OSM alone; shops and EV chargers don't."""
+    import datetime
+    from builder import categories as C, evidence
+    assert C.static({'amenity': 'school', 'name': 'X'}) and C.static({'amenity': 'toilets'})
+    assert C.static({'historic': 'castle'}) and C.static({'railway': 'station'}) and C.static({'tourism': 'hotel'})
+    assert not C.static({'amenity': 'charging_station'}) and not C.static({'amenity': 'parking'})
+    assert not C.static({'amenity': 'bank'}) and not C.static({'shop': 'supermarket'})
+    assert not C.static({'leisure': 'garden', 'access': 'private'})
+    assert not C.static({'historic': 'memorial', 'memorial': 'plaque'}) and C.static({'historic': 'memorial', 'memorial': 'war_memorial'})
+    assert not C.static({'aeroway': 'aerodrome'}) and C.static({'aeroway': 'aerodrome', 'iata': 'SEN'})
+    # A station café is not the station; a station with an odd tourism tag still is. Art galleries sell.
+    assert not C.static({'amenity': 'cafe', 'railway': 'station'})
+    assert C.static({'railway': 'station', 'tourism': 'light_railway', 'name': 'Shore'})
+    assert not C.static({'tourism': 'gallery'})
+    old = dict(source='osm', ref='osm:n1', source_date='2019-01-01', extra={})
+    as_of = datetime.date(2026, 12, 12)
+    assert evidence.item(dict(old, tags={'leisure': 'park'}), as_of)['weight'] == 0.6
+    assert evidence.item(dict(old, tags={'amenity': 'cafe'}), as_of)['weight'] == 0.35
+    # Unnamed toilets and playgrounds get their kind as a name; other unnamed features are skipped.
+    f = lambda tags: osm.normalize(dict(type='Feature', geometry=dict(type='Point', coordinates=[0.7, 51.5]),
+                                        properties={'@type': 'node', '@id': 1, '@timestamp': '2020-01-01T00:00:00Z', **tags}))
+    assert f({'amenity': 'toilets'})['name'] == 'Toilets' and f({'leisure': 'park'}) is None
