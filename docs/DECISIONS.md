@@ -264,3 +264,19 @@ Agreed with the user; OG and Fresh did the same.
   source then counts as failed and the area is held back as before.
 - **Return:** the next run tries the source fresh. Nothing to reset by hand.
 
+**D20 (12 Dec 2026). The website crawl goes gently.** Agreed with the user.
+The 7 Dec crawl reached 101,244 sites in one go, up to 96 at a time, and
+6,855 (about 7%) refused it. Southend, crawled most while testing, had the
+most refusals (19%).
+- **A third a month:** each run crawls about a third of an area's sites,
+  never-reached first, then failed, then the oldest. Every site is
+  checked about every 90 days, like OG's quarterly crawl.
+- **Left alone:** a site that refused us (401, 403, 429, 503) for 90 days;
+  a site checked in the last 30 days.
+- **Fewer at once:** four areas at a time, 8 sites each.
+- **Brake:** an area stops for the month when more than 30 of its last
+  100 sites refused us, and the `automation-crawl` issue names it.
+- **No crawl on a push:** code changes never start a crawl; only the
+  monthly timer or a run by hand does.
+- **Kept:** robots.txt and its crawl delay, 0.5 s between hits to a host,
+  at most 4 pages a site, an honest user agent with the project's link.

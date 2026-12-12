@@ -58,8 +58,9 @@ gh run download <run id> -R kvaak-kvaak/indiemaps -D /tmp/b
 ## Running by itself (D18)
 
 - **Build:** every Monday 02:17 UTC, all areas in `regions/build.yaml`.
-- **Website crawl:** the 1st of each month, 18:07 UTC, all areas in
-  `regions/crawl.yaml`. The next Monday's build reads it.
+- **Website crawl:** the 1st of each month, 18:07 UTC, a third of the
+  sites in each area of `regions/crawl.yaml` (D20). The next Monday's
+  build reads it.
 - **When something needs a look:** an open GitHub issue labelled
   `automation` (builds) or `automation-crawl` (crawls). GitHub emails it.
   A clean run closes it.
@@ -94,11 +95,19 @@ personal computer.
 
 The job:
 1. Reads places from the last good build's artifact.
-2. Crawls in-region independents with a website: no AllThePlaces member,
-   and a host shared by fewer than 3 places. It obeys robots.txt and
-   waits at least 0.5 s between hits to one host.
-3. Reuses results younger than 30 days.
-4. Uploads `site.jsonl.gz`, `summary.json` and `dead.json` to the
+2. Picks in-region independents with a website: no AllThePlaces member,
+   and a host shared by fewer than 3 places.
+3. Crawls about a third of them each month (D20): never-reached first,
+   then failed, then the oldest. So every site is checked about every
+   90 days. Not crawled: a site that refused us in the last 90 days, or
+   one checked in the last 30. Every other site keeps its last result.
+4. Obeys robots.txt and its crawl delay, waits at least 0.5 s between
+   hits to one host, and reads at most 4 pages a site. Four areas run at
+   once, 8 sites each.
+5. Stops an area for the month when more than 30 of its last 100 sites
+   refused us.
+   What it crawled is published; the `automation-crawl` issue names it.
+6. Uploads `site.jsonl.gz`, `summary.json` and `dead.json` to the
    release `crawl-<region>`.
 
 The next build reads that release as its `site` source:
@@ -108,8 +117,7 @@ The next build reads that release as its `site` source:
   dead domain is recorded with weight 0.
 
 Nothing from a page is kept beyond hours strings and links: no page copy,
-no images. Runs on push to `builder/crawl/**`, and monthly once `builder`
-is the default branch (D9).
+no images. Runs on the 1st of each month and by hand, never on a push.
 
 ## Phones
 

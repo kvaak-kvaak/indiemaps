@@ -1,13 +1,17 @@
 """Crawl venues' own websites for hours, menu links, socials and liveness. Actions only (D1).
 
     python -m builder.crawl.run --places places.jsonl.gz --previous site.jsonl.gz \
-        --dead dead.json --out out/crawl [--max-age 30] [--limit N]
+        --dead dead.json --out out/crawl [--share 0.34] [--limit N]
 
 Targets are in-region places with a website that aren't chains (no AllThePlaces
 member, and a host shared by fewer than CHAIN_HOSTS places), one visit per URL.
-Results younger than --max-age days are reused; everything else is crawled again,
-which is also the monthly liveness check. Output keeps facts only: hours strings,
-links and status, never page copy (OG README, trust model).
+Gently (D20): each run crawls about a third of an area's sites, never-reached
+first, then failed, then the oldest, so every site is checked about every 90
+days. A site that refused us is left alone for HOLD_DAYS, one checked in the
+last MIN_AGE days is not checked again, and an area stops for the run when
+more than STOP_SHARE of its recent sites refuse us. Every site not crawled
+keeps its last result. Output keeps facts only: hours strings, links and
+status, never page copy (OG README, trust model).
 """
 import argparse
 import collections
@@ -15,6 +19,8 @@ import concurrent.futures
 import datetime
 import gzip
 import json
+import math
+import threading
 import time
 import urllib.parse
 from pathlib import Path
@@ -24,6 +30,11 @@ from builder.crawl import sitehours as S
 
 CHAIN_HOSTS = 3
 BLOCKED = {401, 403, 429, 503}
+HOLD_DAYS = 90     # a site that refused us is left alone this long
+MIN_AGE = 30       # a site checked this recently is not checked again
+STOP_SHARE = .30   # an area stops when this share of its recent sites refuse us (Southend's usual: .19)
+STOP_WINDOW = 100  # ...out of the last this many it reached (counted from STOP_MIN on)
+STOP_MIN = 50
 VERSION = 2  # 2: address on page, closure notices, parked domains (6 Dec). Older rows are crawled again.
 
 
@@ -94,13 +105,59 @@ def read_jsonl(path):
         return []
 
 
+def age(r, today):
+    try:
+        return (today - datetime.date.fromisoformat(r['crawled_at'])).days
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def plan(want, prev, today, share):
+    """(todo, held, recent): this run's sites in order, those left alone after refusing us, and
+    those checked too recently. Never reached first, then failed or crawled by an older version,
+    then the oldest; at most `share` of the area's sites."""
+    held, recent, cands = [], [], []
+    for url, t in want.items():
+        r = prev.get(url)
+        a = age(r, today) if r else None
+        if r and r.get('blocked') and a is not None and a < HOLD_DAYS:
+            held.append(url)
+        elif r and r.get('fetch_ok') and r.get('v') == VERSION and a is not None and a < MIN_AGE:
+            recent.append(url)
+        else:
+            rank = 0 if not r else 1 if not r.get('fetch_ok') or r.get('v') != VERSION else 2
+            cands.append(((rank, (r.get('crawled_at') or '') if r else ''), url, t))
+    cands.sort(key=lambda c: c[0])
+    quota = math.ceil(len(want) * share)
+    return [(u, t) for _, u, t in cands[:quota]], held, recent
+
+
+class Brake:
+    """Stops an area's run when too many of its recent sites refuse us (D20)."""
+
+    def __init__(self):
+        self.recent = collections.deque(maxlen=STOP_WINDOW)
+        self.lock = threading.Lock()
+        self.stopped = False
+
+    def note(self, row):
+        if row['skipped']:
+            return
+        with self.lock:
+            self.recent.append(bool(row['blocked']))
+            if len(self.recent) >= STOP_MIN and sum(self.recent) > STOP_SHARE * len(self.recent):
+                if not self.stopped:
+                    print(f'Stopping: {sum(self.recent)} of the last {len(self.recent)} sites refused us', flush=True)
+                self.stopped = True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--places', required=True)
     ap.add_argument('--previous', default='')
     ap.add_argument('--dead', default='')
     ap.add_argument('--out', required=True)
-    ap.add_argument('--max-age', type=int, default=30)
+    ap.add_argument('--share', type=float, default=.34, help="the area's share of sites crawled this run")
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--workers', type=int, default=8)
     ap.add_argument('--budget-min', type=float, default=60, help='stop starting new sites after this many minutes')
@@ -111,16 +168,8 @@ def main():
     places = read_jsonl(a.places)
     want = targets(places)
     today = datetime.date.today()
-    keep, todo = [], []
     prev = {r['url']: upgrade(r) for r in read_jsonl(a.previous)} if a.previous else {}
-    for url, t in want.items():
-        r = prev.get(url)
-        fresh = r and r.get('v') == VERSION and r.get('fetch_ok') and r.get('crawled_at') and \
-            (today - datetime.date.fromisoformat(r['crawled_at'])).days <= a.max_age
-        if fresh:
-            keep.append(dict(r, place_ids=t['place_ids'], name=t['name']))
-        else:
-            todo.append((url, t))
+    todo, held, recent = plan(want, prev, today, a.share)
     if a.limit:
         todo = todo[:a.limit]
     if a.dead:
@@ -128,14 +177,23 @@ def main():
             S._DEAD = json.loads(Path(a.dead).read_text())
         except (OSError, ValueError):
             S._DEAD = {}
-    print(f'{len(want)} sites: {len(keep)} kept from the last crawl, {len(todo)} to crawl', flush=True)
-    start, rows = time.time(), []
+    print(f'{len(want)} sites: {len(todo)} to crawl, {len(held)} left alone after refusing us, '
+          f'{len(recent)} checked in the last {MIN_AGE} days', flush=True)
+    start, rows, brake = time.time(), [], Brake()
+    stopped = None
 
     def one(item):
+        nonlocal stopped
         url, t = item
-        if time.time() - start > a.budget_min * 60:
+        if brake.stopped:
+            stopped = 'refusals'
             return None
-        return compact(url, t, S.process(dict(name=t['name'], website=url, postcode=t['postcode'], street=t.get('street'))))
+        if time.time() - start > a.budget_min * 60:
+            stopped = stopped or 'time'
+            return None
+        r = compact(url, t, S.process(dict(name=t['name'], website=url, postcode=t['postcode'], street=t.get('street'))))
+        brake.note(r)
+        return r
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.workers) as ex:
         for i, r in enumerate(ex.map(one, todo), 1):
@@ -143,8 +201,13 @@ def main():
                 rows.append(r)
             if i % 100 == 0:
                 print(f'{i}/{len(todo)}', flush=True)
+    if brake.stopped:
+        stopped = 'refusals'
     left = len(todo) - len(rows)
-    allrows = keep + rows
+    # Every wanted site keeps its last result unless crawled now.
+    new = {r['url']: r for r in rows}
+    allrows = [new.get(u) or dict(prev[u], place_ids=t['place_ids'], name=t['name'])
+               for u, t in want.items() if u in new or u in prev]
     with gzip.open(out / 'site.jsonl.gz', 'wt') as f:
         for r in sorted(allrows, key=lambda r: r['url']):
             f.write(json.dumps(r, ensure_ascii=False) + '\n')
@@ -152,7 +215,9 @@ def main():
         write_json(S._DEAD, out / 'dead.json')
     n = len(rows) or 1
     summary = dict(
-        date=today.isoformat(), sites=len(want), kept=len(keep), crawled=len(rows), not_reached=left,
+        date=today.isoformat(), sites=len(want), kept=len(allrows) - len(rows), crawled=len(rows), not_reached=left,
+        never_reached=sum(u not in prev and u not in new for u in want), held_after_refusal=len(held),
+        stopped=stopped,
         fetched=sum(r['fetch_ok'] for r in rows), dead=sum(r['dead'] for r in rows),
         blocked=sum(r['blocked'] for r in rows), social_or_marketplace=sum(bool(r['skipped']) and not r['dead'] for r in rows),
         name_on_page=sum(r['name_on_page'] for r in rows), hours=sum(bool(r['hours']) for r in rows),

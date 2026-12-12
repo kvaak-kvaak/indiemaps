@@ -150,3 +150,35 @@ def test_a_chain_listing_the_brand_does_not_list_here_is_search_only():
     assert stats['brand_unlisted'] == dict(hosts=2, places=1)
     places, *_ = assemble.build(REGION, r, AS_OF, 0.77)
     assert next(p for p in places if p['id'] == 'ovt:fb')['status'] == 'open'
+
+
+def test_crawl_plan_takes_a_third_never_reached_first_and_leaves_refusals_alone():
+    import datetime
+    today = datetime.date(2027, 2, 1)
+    want = {f'https://s{i}.co': dict(name=f'S{i}', place_ids=[f'p{i}'], postcode=None) for i in range(9)}
+    v = crawl.VERSION
+    prev = {
+        'https://s1.co': dict(url='https://s1.co', v=v, fetch_ok=True, crawled_at='2026-12-07'),
+        'https://s2.co': dict(url='https://s2.co', v=v, fetch_ok=True, crawled_at='2026-11-01'),
+        'https://s3.co': dict(url='https://s3.co', v=v, fetch_ok=False, blocked=True, crawled_at='2026-12-07'),
+        'https://s4.co': dict(url='https://s4.co', v=v, fetch_ok=False, crawled_at='2026-12-07'),
+        'https://s5.co': dict(url='https://s5.co', v=v, fetch_ok=True, crawled_at='2027-01-20'),
+        'https://s6.co': dict(url='https://s6.co', v=v, fetch_ok=True, crawled_at='2026-10-01'),
+        'https://s7.co': dict(url='https://s7.co', v=v, fetch_ok=True, crawled_at='2026-10-15'),
+        'https://s8.co': dict(url='https://s8.co', v=v, fetch_ok=False, blocked=True, crawled_at='2026-10-01'),
+    }
+    todo, held, recent = crawl.plan(want, prev, today, .34)
+    # 9 sites, a third rounded up: never reached (s0), failed oldest first (s8, whose hold is over; s4),
+    # then the oldest checked.
+    assert [u for u, _ in todo] == ['https://s0.co', 'https://s8.co', 'https://s4.co', 'https://s6.co']
+    assert held == ['https://s3.co'] and recent == ['https://s5.co']
+
+
+def test_brake_stops_an_area_that_refuses_us():
+    b = crawl.Brake()
+    for i in range(60):
+        b.note(dict(skipped=None, blocked=i % 4 == 0))
+    assert not b.stopped
+    for _ in range(20):
+        b.note(dict(skipped=None, blocked=True))
+    assert b.stopped

@@ -2,14 +2,12 @@ name: crawl
 
 # Venues' own websites: hours, menu links, socials, liveness. Actions only (D1).
 # Results go to the release crawl-<region>, which the build reads as its 'site' source.
-# Runs on the 1st of each month (the Monday build after it reads the results), on pushes to main
-# and by hand.
+# Runs on the 1st of each month (the Monday build after it reads the results) and by hand; not on
+# pushes, so a code change never starts a crawl (D20). Each run crawls about a third of an area's
+# sites, so every site is checked about every 90 days.
 on:
   schedule:
     - cron: '7 18 1 * *'
-  push:
-    branches: [main]
-    paths: ['builder/crawl/**', 'regions/crawl.yaml']
   workflow_dispatch:
     inputs:
       region:
@@ -46,7 +44,8 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 12
+      # Four areas at a time: about 32 sites fetched at once across all runners (D20).
+      max-parallel: 4
       matrix:
         area: ${{ fromJSON(needs.plan.outputs.areas) }}
     env:
@@ -90,6 +89,12 @@ jobs:
             gh release create "crawl-$REGION" -R "$GITHUB_REPOSITORY" --prerelease --title "Website crawl: $REGION" \
               --notes "Hours, menu links, social profiles and liveness from venues' own websites, for the builder's 'site' source. Facts only: no page copy or images."
           gh release upload "crawl-$REGION" -R "$GITHUB_REPOSITORY" out/crawl/site.jsonl.gz out/crawl/summary.json out/crawl/dead.json --clobber
+      - name: Stopped because sites refused us?
+        # What was crawled is published above; failing here puts the area in the automation-crawl issue.
+        run: |
+          if [ "$(jq -r .stopped out/crawl/summary.json)" = refusals ]; then
+            echo "::error::$REGION stopped early: too many sites refused the crawler. See the crawl log."; exit 1
+          fi
 
   # A failed area crawl opens (or updates) one issue labelled automation-crawl; a clean run closes it.
   alert:
@@ -110,7 +115,7 @@ jobs:
             --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")')
           num=$(gh issue list -R "$REPO" --state open --label automation-crawl --json number --jq '.[0].number // empty')
           if [ -n "$failed" ]; then
-            printf 'Crawl run %s\n\nJobs that failed: %s.\n\nEach area keeps its last crawl results; the next run tries again.\n' "$RUN" "$failed" > issue.md
+            printf 'Crawl run %s\n\nJobs that failed: %s.\n\nEach area keeps its last crawl results; the next run tries again. An area that stopped because sites refused us needs a look before the next run.\n' "$RUN" "$failed" > issue.md
             gh label create automation-crawl -R "$REPO" --color B60205 --description "Automatic website crawls" 2>/dev/null || true
             if [ -n "$num" ]; then gh issue comment "$num" -R "$REPO" --body-file issue.md
             else gh issue create -R "$REPO" --title "Automatic crawl needs a look" --label automation-crawl --body-file issue.md; fi

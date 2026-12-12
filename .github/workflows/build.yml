@@ -9,7 +9,7 @@ name: build
 on:
   push:
     branches: [main]
-    paths: ['builder/**', 'regions/**', 'decisions/**', 'tests/specimens.yaml', 'requirements.txt', '.github/workflows/build.yml']
+    paths: ['builder/**', '!builder/crawl/**', 'regions/**', 'decisions/**', 'tests/specimens.yaml', 'requirements.txt', '.github/workflows/build.yml']
   schedule:
     # Mondays 02:17 UTC: Geofabrik's Sunday extracts and the week's AllThePlaces run are in.
     - cron: '17 2 * * 1'

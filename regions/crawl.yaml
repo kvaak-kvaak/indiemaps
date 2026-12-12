@@ -1,6 +1,6 @@
-# Areas the crawl workflow visits on a push. An area is added here after its first build has run,
-# because the crawl reads that build's places (ROADMAP step 2). Each area gets 60 minutes a run
-# and carries its last crawl forward, so a big borough is covered over a few runs.
+# Areas the monthly crawl visits. An area is added here after its first build has run, because the
+# crawl reads that build's places (ROADMAP step 2). Each run crawls about a third of an area's sites
+# in at most 60 minutes and carries every other site's last result forward (D20).
 areas: [
   # Essex
   southend, thurrock, basildon, braintree, brentwood, castle-point, chelmsford, colchester,
