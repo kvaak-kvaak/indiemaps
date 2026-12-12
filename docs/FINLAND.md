@@ -88,3 +88,41 @@ local-only.
    food register.
 4. Named cases from `tests/specimens.yaml` (helsinki) and a comparison with
    Fresh's built pack before anything is published.
+
+## First builds, 12 Dec
+
+Step 1 is done: Helsinki, Espoo and Vantaa built in build 37 from OSM,
+AllThePlaces and Overture alone (Helsinki 20,321 places, 11,783 pinned).
+
+Against Fresh's pack (`cities-search-2026-10-15-v1`, 11,102 places on the
+map; its box also covers parts of Espoo and Vantaa, so compared with all
+three new areas):
+- 10,001 of Fresh's map places are in the new packs.
+- 600 of the 1,101 not found are city-bike stations (City Bikes 415,
+  Donkey Republic 299 in Fresh), which the builder leaves out as not
+  venues. Most of the rest come from Fresh's chain and official sources
+  (S-Etukortti, Raflaamo, locators): step 2.
+- 2,264 are in the new packs but search-only: OSM-only or OSM+Overture
+  places whose OSM edit is older than six months (D13). 1,381 of them have
+  a website, which the crawl reads (the cities are in the monthly crawl);
+  PRH (step 3) is the register that corroborates the rest.
+- Fuel: the new packs have 262 stations named by brand; Fresh's 107 were
+  named by address.
+
+What the first builds showed and changed (12 Dec):
+- Addresses were joined British-style ("1 Myllypurontie") and the matcher
+  read only number-first addresses, so address agreement almost never
+  fired. Fixed.
+- A block or a mall shares one street address, and one shared word was
+  enough for a same-address link: "St1 Lauttasaari" took "CAP-Autokoulu
+  Lauttasaari". Outside Britain the name must now be contained.
+- "Ravintola", "kahvila", "oy", "ab", "ry" and the like are ignored in
+  names in Finland, as "restaurant", "cafe" and "ltd" are in Britain
+  (`LOCAL_GENERIC` in `builder/match.py`, also for SE, NO, FR, BE).
+- Helsinki offline after the three: AllThePlaces links 714 -> 799,
+  Overture 8,277 -> 8,665; 20,321 places -> 20,086. Southend's report is
+  unchanged.
+- Tried and dropped: district names from OSM as locality words. Espoo got
+  2,235 (every neighbourhood and hamlet), and some are business words
+  ("argos" in Dublin, "albert" in Brussels). A short hand list per city,
+  as Southend has, is the better way if needed.

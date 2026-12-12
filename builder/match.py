@@ -24,7 +24,7 @@ import re
 from rapidfuzz.distance import JaroWinkler, Levenshtein
 
 from builder.categories import host, kind, kind_conflict, vetoed
-from builder.common import Grid, addr_key, fold, hav, postcode
+from builder.common import ADDRESS_COUNTRY, Grid, addr_key, fold, hav, postcode
 
 SAME_SPOT_M = 15
 BRAND_SPOT_M = 30
@@ -37,6 +37,18 @@ RARE_TOKEN = 6.5
 GENERIC = {'the', 'and', 'ltd', 'limited', 'plc', 'llp', 'co', 'uk', 'restaurant', 'restaurants', 'cafe',
            'bar', 'takeaway', 'take', 'away', 'pub', 'bistro', 'company', 'group', 'of', 'at',
            'store', 'stores', 'shop', 'branch', 'mr', 'mrs', 'ms', 'miss'}
+# The same kind of words where the area's country writes them (12 Dec), folded: 'Ravintola Juurakko' is
+# 'Sodexo Juurakko', 'Asehuolto Mw Oy' is 'Asehuolto MW'. Only for that country, so Britain reads as before.
+LOCAL_GENERIC = {
+    'FI': {'ravintola', 'kahvila', 'kahvio', 'baari', 'pubi', 'kauppa', 'myymala', 'liike', 'oy', 'oyj', 'ab', 'ky',
+           'tmi', 'ay', 'ry', 'ja', 'restaurant', 'cafe', 'kafe'},
+    'SE': {'restaurang', 'kafe', 'kafeet', 'butik', 'butiken', 'affar', 'ab', 'hb', 'kb', 'och', 'restaurant'},
+    'NO': {'restaurant', 'restauranten', 'kafe', 'kafeen', 'butikk', 'butikken', 'as', 'asa', 'da', 'ans', 'og'},
+    'FR': {'brasserie', 'boutique', 'magasin', 'sarl', 'sas', 'sasu', 'eurl', 'sa', 'et', 'le', 'la', 'les', 'l',
+           'du', 'de', 'des', 'd'},
+    'BE': {'brasserie', 'boutique', 'magasin', 'winkel', 'bvba', 'bv', 'nv', 'sprl', 'srl', 'sa', 'vzw', 'asbl',
+           'et', 'en', 'le', 'la', 'les', 'l', 'du', 'de', 'des', 'het', 'van'},
+}
 SHORT_HYPHEN = re.compile(r'\b(\w{1,3})-(\w{1,3})\b')
 COOP = re.compile(r'\bco-?operative\b', re.I)
 FORMAT = {'express', 'extra', 'metro', 'local', 'superstore', 'food', 'foodhall', 'petrol', 'supermarket',
@@ -74,8 +86,9 @@ def aliases(name):
 def ntoks(name, heads=(), locality=()):
     name = COOP.sub('coop', SHORT_HYPHEN.sub(r'\1\2', name or ''))
     out = []
+    local = LOCAL_GENERIC.get(ADDRESS_COUNTRY['country'], ())
     for t in fold(core(name)).split():
-        if t in GENERIC or t in locality:
+        if t in GENERIC or t in local or t in locality:
             continue
         if len(t) >= 5 and t.endswith('s'):
             t = t[:-1]
@@ -229,7 +242,11 @@ def decide(namer, x, y, d):
         return 'equal'
     if rel == 'contained' and (info >= INFO_MIN or d <= 30) and (d <= 75 or (agree and d <= 250)):
         return 'contained'
-    if rel in ('contained', 'partial') and addr_same and d <= 150:
+    # One shared word is enough at a British street address, which carries its unit number. Elsewhere a
+    # block or a mall shares one street address: 'St1 Lauttasaari' is not 'CAP-Autokoulu Lauttasaari'
+    # at Heikkiläntie 12, so the name must be contained (12 Dec).
+    if (rel == 'contained' or (rel == 'partial' and ADDRESS_COUNTRY['country'] in (None, 'GB'))) \
+            and addr_same and d <= 150:
         return 'same-address'
     return None
 

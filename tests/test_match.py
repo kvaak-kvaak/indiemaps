@@ -99,3 +99,23 @@ def test_the_register_s_store_takes_the_place_of_its_own_name():
     cafe = rec('c', 'Asda Cafe', lat=51.54015, brand='Asda')          # 17 m off
     store = rec('s', 'Asda', lat=51.5404, brand='Asda')               # 44 m off
     assert match(n, [rec('x', 'Asda')], [cafe, store])['x'][1]['ref'] == 's'
+
+
+def test_outside_britain_local_name_words_and_shared_addresses():
+    from builder.common import address_country
+    try:
+        address_country('FI')
+        n = namer(*[rec(f'g{i}', 'kukka') for i in range(400)])  # enough records for a rare word
+        assert n.compare('Ravintola Juurakko', 'Sodexo Juurakko')[0] == 'contained'
+        assert n.compare('Asehuolto Mw Oy', 'Asehuolto MW')[0] == 'equal'
+        # One shared word at a shared street address is not enough outside Britain.
+        a = rec('a', 'St1 Lauttasaari', addr='12 heikkilantie')
+        b = rec('b', 'CAP-Autokoulu Lauttasaari', addr='12 heikkilantie')
+        assert n.compare(a['name'], b['name'])[0] == 'partial'
+        assert decide(n, a, b, 40) is None
+        address_country('GB')
+        n = namer(*[rec(f'g{i}', 'kukka') for i in range(400)])  # enough records for a rare word
+        assert n.compare('Ravintola Juurakko', 'Sodexo Juurakko')[0] != 'contained'
+        assert decide(n, a, b, 40) == 'same-address'
+    finally:
+        address_country(None)
