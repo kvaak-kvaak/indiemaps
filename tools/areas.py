@@ -47,7 +47,16 @@ def boundaries(url, codes):
     return doc['features']
 
 
-OVERPASS = 'https://overpass-api.de/api/interpreter'
+def overpass(q, timeout=240):
+    """Overpass's answer from the first server that gives one (the builder's list, in order)."""
+    from builder.sources.osm import OVERPASS
+    errors = []
+    for url in OVERPASS:
+        try:
+            return json.loads(http_get(url + '?' + urllib.parse.urlencode(dict(data=q)), timeout=timeout, tries=2))
+        except Exception as err:
+            errors.append(f'{url.split("/")[2]}: {err}')
+    raise RuntimeError('; '.join(errors))
 
 
 def osm_boundary(country, spec):
@@ -62,7 +71,7 @@ def osm_boundary(country, spec):
         name = f'["name"~"{spec["name_re"]}"]' if 'name_re' in spec else f'["name"="{spec["name"]}"]'
         sel = f'rel(area.c)["boundary"="administrative"]["admin_level"~"^({"|".join(map(str, levels))})$"]{name};'
     q = f'[out:json][timeout:180];area["ISO3166-1"="{country}"]["admin_level"="2"]->.c;{sel}out geom;'
-    doc = json.loads(http_get(OVERPASS + '?' + urllib.parse.urlencode(dict(data=q)), timeout=240, tries=3))
+    doc = overpass(q)
     rels = [e for e in doc.get('elements', []) if e['type'] == 'relation']
     if len(rels) != 1:
         hint = ''
@@ -72,7 +81,7 @@ def osm_boundary(country, spec):
             q = (f'[out:json][timeout:120];area["ISO3166-1"="{country}"]["admin_level"="2"]->.c;'
                  f'rel(area.c)["boundary"]["name"~"{word}",i];out tags;')
             try:
-                found = json.loads(http_get(OVERPASS + '?' + urllib.parse.urlencode(dict(data=q)), timeout=180, tries=2))
+                found = overpass(q, timeout=180)
                 hint = '; candidates: ' + '; '.join(
                     f"r{e['id']} {t.get('name')!r} boundary={t.get('boundary')} admin_level={t.get('admin_level')} "
                     f"wikidata={t.get('wikidata')}" for e in found.get('elements', [])[:25] for t in [e.get('tags', {})])

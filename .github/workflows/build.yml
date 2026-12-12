@@ -271,8 +271,13 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           ls release/files/*.db.gz > /dev/null 2>&1 || { echo "No area passed; nothing published."; exit 1; }
+          { cat release/notes.md; echo; echo "Built from commit ${{ github.sha }}."; } > release/notes-full.md
+          # GitHub refuses (403) to tag the built commit when a newer one on main changed the workflow
+          # files (builds 30 and 34): the tag then goes on the branch, and the notes name the commit.
           gh release create "$TAG" -R "$REPO" --draft --prerelease --target "${{ github.sha }}" \
-            --title "Build ${{ github.run_number }} (new builder test)" --notes-file release/notes.md
+            --title "Build ${{ github.run_number }} (new builder test)" --notes-file release/notes-full.md || \
+          gh release create "$TAG" -R "$REPO" --draft --prerelease --target "${{ github.ref_name }}" \
+            --title "Build ${{ github.run_number }} (new builder test)" --notes-file release/notes-full.md
           # One file at a time, with retries: ~330 uploads at once met GitHub's secondary rate limit
           # (build 24). The release stays a draft until every file is in.
           for f in release/files/*; do
