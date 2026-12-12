@@ -33,7 +33,7 @@ osm_groups:
     areas:
       - {id: stockholm, name: Stockholms kommun, admin_level: 7, label: Stockholm}
   - name: Norway
-    country: NO
+    country: 'NO'          # quoted: YAML reads a bare NO as false
     tz: Europe/Oslo
     geofabrik: [europe/norway]
     areas:
@@ -55,4 +55,4 @@ osm_groups:
     tz: Europe/Dublin
     geofabrik: [europe/ireland-and-northern-ireland]
     areas:
-      - {id: dublin, name: Dublin City, admin_level: 6, label: Dublin, locality_words: [baile, atha, cliath]}
+      - {id: dublin, name_re: '^Dublin City', admin_level: [6, 7], label: Dublin, locality_words: [baile, atha, cliath]}

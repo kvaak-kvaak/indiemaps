@@ -58,7 +58,9 @@ def osm_boundary(country, spec):
     if 'wikidata' in spec:
         sel = f'rel(area.c)["boundary"="administrative"]["wikidata"="{spec["wikidata"]}"];'
     else:
-        sel = f'rel(area.c)["boundary"="administrative"]["admin_level"="{spec["admin_level"]}"]["name"="{spec["name"]}"];'
+        levels = spec['admin_level'] if isinstance(spec['admin_level'], list) else [spec['admin_level']]
+        name = f'["name"~"{spec["name_re"]}"]' if 'name_re' in spec else f'["name"="{spec["name"]}"]'
+        sel = f'rel(area.c)["boundary"="administrative"]["admin_level"~"^({"|".join(map(str, levels))})$"]{name};'
     q = f'[out:json][timeout:180];area["ISO3166-1"="{country}"]["admin_level"="2"]->.c;{sel}out geom;'
     doc = json.loads(http_get(OVERPASS + '?' + urllib.parse.urlencode(dict(data=q)), timeout=240, tries=3))
     rels = [e for e in doc.get('elements', []) if e['type'] == 'relation']
