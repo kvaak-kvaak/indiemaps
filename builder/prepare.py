@@ -152,7 +152,7 @@ def publish(built, previous, out, tag):
     old = json.loads(prev.read_text()) if prev and prev.exists() else {}
     live = {e['id']: e for e in old.get('regions', [])}
     accept = set((os.environ.get('ACCEPT') or '').split())
-    entries, rows, attribution, older = {}, [], None, []
+    entries, rows, credits, older = {}, [], [], []
     # Every area's reports in one file: four assets an area made ~330 uploads, which GitHub refused
     # as too many at once (build 24).
     reports = zipfile.ZipFile(files / 'reports.zip', 'w', zipfile.ZIP_DEFLATED)
@@ -177,7 +177,7 @@ def publish(built, previous, out, tag):
             continue
         rows.append((area, True, report, ''))
         older += [f'- **{area}**: {s}' for s in lastgood.stale(report.get('snapshots', {}))]
-        attribution = m.get('attribution', attribution)
+        credits += [c for c in (m.get('attribution') or '').split('; ') if c and c not in credits]
         for e in m['regions']:
             entries[e['id']] = e
         for f in (d / 'app').iterdir():
@@ -185,7 +185,9 @@ def publish(built, previous, out, tag):
                 shutil.copy(f, files / f.name)
     reports.close()
     kept = []
-    attribution = attribution or old.get('attribution')
+    # Every published area's credits, and those of areas kept from the last manifest.
+    credits += [c for c in (old.get('attribution') or '').split('; ') if c and c not in credits]
+    attribution = '; '.join(credits) or None
     for e in old.get('regions', []):
         if e['id'] not in entries:
             entries[e['id']] = e

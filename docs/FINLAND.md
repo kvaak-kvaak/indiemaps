@@ -155,6 +155,17 @@ folder). Per area: Helsinki 541 rows, Espoo 420, Vantaa 239.
   NoHo address evidence, and the fetchers on Actions. Until they run,
   the October lists pin alone only until April 2027 (D22).
 
-Next for Finland: the Service Map (Helsinki's register of private
-restaurants, cafés and pubs, CC BY 4.0) and PRH, as corroboration for the
-places that are search-only.
+## The Service Map, 13 Dec (step 3, first half)
+
+`builder/sources/servicemap.py` (D23), from OG's `servicemap.py`: the
+restaurant, café, bar and pub services of Helsinki, Espoo and Vantaa,
+fetched on Actions. The private venues come from MyHelsinki (918
+restaurants in Helsinki on 13 Dec). Evidence only, like the food register:
+it confirms the places it matches and a low-confidence Overture listing on
+the same spot. OG also added unmatched units as places; here they stay in
+the audit (`servicemap_unmatched`) until a build shows how many there are
+and what they are.
+
+Next for Finland: PRH (the trade register: no positions, street addresses
+on about 28% of companies), the chain fetchers on Actions, and Fresh's
+reviewed matches.

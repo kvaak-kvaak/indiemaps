@@ -47,3 +47,19 @@ def test_a_sharp_drop_keeps_the_live_version(tmp_path, monkeypatch):
 def test_a_drop_accepted_by_hand_is_published(tmp_path, monkeypatch):
     pins, problems, _ = run(tmp_path, monkeypatch, accept='b d')
     assert pins['b'] == 600 and '**b**' not in problems and '**d**' not in problems
+
+
+def test_credits_join_every_area_and_the_last_manifest(tmp_path):
+    built = tmp_path / 'built'
+    area_dir(built, 'helsinki', entry('helsinki', 30))
+    area_dir(built, 'southend', entry('southend', 30))
+    (built / 'helsinki-build' / 'app' / 'manifest.json').write_text(json.dumps(dict(
+        regions=[entry('helsinki', 30)], attribution='OpenStreetMap contributors (ODbL); City of Helsinki Service Map (CC BY 4.0)')))
+    (built / 'southend-build' / 'app' / 'manifest.json').write_text(json.dumps(dict(
+        regions=[entry('southend', 30)], attribution='OpenStreetMap contributors (ODbL); Food Standards Agency (OGL)')))
+    prev = tmp_path / 'prev.json'
+    prev.write_text(json.dumps(dict(regions=[entry('paris', 29)], attribution='OpenStreetMap contributors (ODbL); AllThePlaces (CC0)')))
+    prepare.publish(built, prev, tmp_path / 'out', 'build-30')
+    got = json.loads((tmp_path / 'out' / 'manifest.json').read_text())['attribution']
+    assert got == ('OpenStreetMap contributors (ODbL); City of Helsinki Service Map (CC BY 4.0); '
+                   'Food Standards Agency (OGL); AllThePlaces (CC0)')

@@ -16,11 +16,16 @@ import yaml
 
 from builder import assemble, lastgood, package, report, specimens
 from builder.common import read_rows, write_json
-from builder.sources import atp, ch, chain, fsa, osm, osnames, overture, site
+from builder.sources import atp, ch, chain, fsa, osm, osnames, overture, servicemap, site
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = {'osm': osm, 'atp': atp, 'chain': chain, 'overture': overture, 'fsa': fsa, 'ch': ch, 'site': site}
+SOURCES = {'osm': osm, 'atp': atp, 'chain': chain, 'overture': overture, 'fsa': fsa, 'ch': ch, 'servicemap': servicemap,
+           'site': site}
 REQUIRED = {'osm'}
+# Credits for the sources an area used; publish joins every area's (prepare.py).
+CREDITS = (('osm', 'OpenStreetMap contributors (ODbL)'), ('overture', 'Overture Maps Foundation (CDLA-Permissive-2.0)'),
+           ('atp', 'AllThePlaces (CC0)'), ('fsa', 'Food Standards Agency (OGL)'), ('ch', 'Companies House (OGL)'),
+           ('servicemap', servicemap.ATTRIBUTION))
 
 
 def fetch(region, cache, inputs, last, today):
@@ -90,10 +95,11 @@ def main():
         # Android reads rev as a signed 32-bit int.
         rev = int(os.environ.get('GITHUB_RUN_NUMBER', 0)) * 1000 + int(os.environ.get('GITHUB_RUN_ATTEMPT', 1))
         entry, pstats = package.export(region, places, out / 'app', rev, a.package, names or [])
-        attribution = ('OpenStreetMap contributors (ODbL); Overture Maps Foundation (CDLA-Permissive-2.0); '
-                       'AllThePlaces (CC0); Food Standards Agency (OGL); Companies House (OGL)')
+        used = {n for n, snap in snaps.items() if 'error' not in snap and snap.get('rows')}
+        credits = [c for n, c in CREDITS if n in used or n == 'osm']
         if names:
-            attribution += '; ' + osnames.ATTRIBUTION.format(y=as_of.year)
+            credits.append(osnames.ATTRIBUTION.format(y=as_of.year))
+        attribution = '; '.join(credits)
         write_json(dict(status='new-builder-test', regions=[entry], attribution=attribution), out / 'app' / 'manifest.json')
         s['package'] = pstats
         write_json(s, out / 'report.json')

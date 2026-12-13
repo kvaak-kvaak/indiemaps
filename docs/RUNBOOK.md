@@ -40,8 +40,10 @@ The `prepare` job downloads once for the whole run:
 
 Then one job per area:
 1. Fetch OSM (from its box), AllThePlaces, Overture, the FSA register
-   and Companies House (Great Britain only), the website crawl and the
-   OS names into `out/inputs/`, with `snapshots.json` recording dates,
+   and Companies House (Great Britain only), Finland's chain lists (the
+   release `chains-fi-2026-10-14`, D22), Helsinki's Service Map (Helsinki,
+   Espoo, Vantaa, D23), the website crawl and the OS names into
+   `out/inputs/`, with `snapshots.json` recording dates,
    versions and failures. Each source gets three tries; then its last
    good copy for the area stands in (D19, up to 35 days old); with no
    usable copy the source has failed and the area is held back.
@@ -77,6 +79,11 @@ read an area's websites, fewer of its places are pinned than in Britain:
 an OSM edit older than six months with Overture's agreement alone stays in
 search (D13). The country sets the address order ("Myllypurontie 1",
 "12 High Street") and how the matcher reads street addresses.
+Finland adds the chains' own lists (S-Etukortti, Raflaamo, Restel, store
+locators; read like AllThePlaces) and, in the capital region, the Service
+Map (read like the food register). A new chain-list harvest goes in a new
+dated release, with its sha256 in `builder/sources/chain.py`; never
+replace the asset of an existing release.
 
 | What | Where |
 |---|---|

@@ -340,3 +340,21 @@ builder's `chain` source.
 - Helsinki, offline on build 37's inputs: 541 rows; 435 link to existing
   places, 75 new places (17 inside the area), 12 held. Pinned 11,750 →
   11,802. Southend is unchanged.
+
+**D23 (13 Dec 2026). Helsinki's Service Map plays the food register's
+role.** Claude, following `docs/FINLAND.md` step 3, under the user's
+"yes keep going". The City of Helsinki's Service Map (api.hel.fi, CC BY
+4.0, keyless) lists the capital region's restaurants, cafés and bars;
+the private ones come from MyHelsinki, re-imported daily.
+- Evidence only, like the food register: a unit confirms the place it
+  matches (weight 0.6, as a recent inspection) and never makes a place,
+  except that it confirms a low-confidence Overture listing of the same
+  venue on the spot, as the register does.
+- Its dates say nothing (every unit is touched daily), so being listed is
+  the evidence.
+- Hours are Finnish free text, read with OG's parser; dated exceptions
+  and booking-only notes are skipped.
+- Fetched on Actions for Helsinki, Espoo and Vantaa (four services, a few
+  paged requests each, half a second apart). Credit: "City of Helsinki
+  Service Map (CC BY 4.0)" in the manifest, which now joins every area's
+  credits.
