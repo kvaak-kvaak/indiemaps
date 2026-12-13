@@ -58,7 +58,7 @@ def targets(places, near=frozenset()):
     for p in places:
         f = p['fields']
         site = (f.get('website') or {}).get('value')
-        if not site or p.get('status') == 'closed' or 'atp' in p['sources']:
+        if not site or p.get('status') == 'closed' or 'atp' in p['sources'] or 'chain' in p['sources']:
             continue
         if not site.startswith(('http://', 'https://')):
             site = 'https://' + site

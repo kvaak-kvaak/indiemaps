@@ -137,6 +137,7 @@ def test_address_keys_follow_the_country():
         address_country('FI')
         assert addr_key('Myllypurontie 1') == addr_key('1 Myllypurontie') == '1 myllypurontie'
         assert addr_key('Myllypurontie 1, 00920 Helsinki') == '1 myllypurontie'
+        assert addr_key('Antti Korpin tie 3') == addr_key('Antti Korpintie 3') == addr_key('3 Antti Korpin tie') == '3 anttikorpintie'
         assert addr_key('Mannerheimintie 12 B 5') == '12 mannerheimintie'
         assert addr_key('Kauppakeskus Jumbo, Vantaanportinkatu 3') == '3 vantaanportinkatu'
         for no in ('00100 Helsinki', 'PL 123', 'Kerros 2'):
@@ -144,10 +145,10 @@ def test_address_keys_follow_the_country():
         address_country('SE')
         assert addr_key('Sveavägen 44, 113 50 Stockholm') == '44 sveavagen'
         address_country('NO')
-        assert addr_key('Karl Johans gate 22, 0159 Oslo') == '22 karl johans gate'
-        assert addr_key('Bjørnstjerne Bjørnsons gate 5') == '5 bjørnstjerne bjørnsons gate'
+        assert addr_key('Karl Johans gate 22, 0159 Oslo') == '22 karljohansgate'
+        assert addr_key('Bjørnstjerne Bjørnsons gate 5') == '5 bjørnstjernebjørnsonsgate'
         address_country('BE')
-        assert addr_key('Rue Neuve 123, 1000 Bruxelles') == addr_key('Rue Neuve 123 bte 4') == '123 rue neuve'
+        assert addr_key('Rue Neuve 123, 1000 Bruxelles') == addr_key('Rue Neuve 123 bte 4') == '123 rueneuve'
         address_country('FR')
         assert addr_key('5 Rue de Rivoli, 75001 Paris') == addr_key('5bis rue de Rivoli') == '5 rue de rivoli'
         assert addr_key('75001 Paris') is None

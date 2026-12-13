@@ -38,6 +38,11 @@ def item(m, as_of):
     if src == 'atp':
         return dict(source=src, ref=m['ref'], kind='listed_by_brand', date=date,
                     weight=0.9 if age is not None and age <= 60 else 0.6)
+    if src == 'chain':
+        # A chain's own list from a harvest (Finland: Fresh's, October 2026). It ages like AllThePlaces,
+        # but nothing refreshes it yet, so past six months it no longer pins a place alone.
+        weight = 0.9 if age is not None and age <= 60 else 0.6 if age is not None and age <= 180 else 0.45
+        return dict(source=src, ref=m['ref'], kind='listed_by_brand', date=date, weight=weight)
     if src == 'overture':
         status = (x.get('operating_status') or '').lower()
         if status in CLOSED_STATUS:

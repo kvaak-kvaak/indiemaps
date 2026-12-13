@@ -15,7 +15,7 @@ from builder.common import Grid
 from builder.match import INFO_MIN, SAME_SPOT_M, Namer, cand, decide, match
 
 PIN_ORDER = {'survey': 0, 'building': 1, 'line': 2, 'brand': 3, 'aggregator': 4}
-FIELD_ORDER = {'osm': 0, 'atp': 1, 'site': 2, 'overture': 3}
+FIELD_ORDER = {'osm': 0, 'atp': 1, 'chain': 1, 'site': 2, 'overture': 3}
 FIELDS = ('name', 'brand', 'brand_wikidata', 'phone', 'website', 'opening_hours', 'housenumber', 'street',
           'postcode', 'city', 'address')
 OSM_DUPLICATE_M = 50
@@ -193,7 +193,7 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
         else:
             kept_overture.append(r)
     rows = dict(rows, overture=kept_overture)
-    for source in ('atp', 'overture'):
+    for source in ('atp', 'chain', 'overture'):
         src = [r for r in rows.get(source, []) if r.get('name') and r['lat'] is not None]
         links, props = match(namer, [cand(r) for r in src], [p.anchor_cand() for p in places.values()], proposals=True)
         rules = collections.Counter()
@@ -211,6 +211,11 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
                 rule, y, d = props[r['ref']]
                 places[y['ref']].add(r, 'duplicate-' + rule, d)
                 dups += 1
+                continue
+            if r['extra'].get('match_only'):
+                # A chain-list row Fresh held for review (no sure category): it adds to a place it matches only.
+                audit.append(dict(ref=r['ref'], name=r['name'], reason='chain_match_only_unmatched', lat=r['lat'], lon=r['lon']))
+                held += 1
                 continue
             if source == 'overture':
                 conf = r['extra'].get('confidence') or 0
@@ -408,7 +413,7 @@ def user_decisions(places, decisions):
         elif 'exists' in d:
             confirmed[p.id].append(dict(source='user', ref=ref, kind='confirmed', date=str(d.get('date') or ''),
                                         weight=0.9, note=d.get('source')))
-        elif any(m['source'] == 'atp' for m in p.members):
+        elif any(m['source'] in ('atp', 'chain') for m in p.members):
             stale.append(dict(d, why_not_applied='now merged with the brand\'s own branch'))
         else:
             hidden[p.id] = d.get('source')
@@ -471,7 +476,7 @@ def brand_unlisted(namer, places, hosts):
     from builder.sources.atp import host_candidates
     out = {}
     for p in places.values():
-        if any(m['source'] in ('atp', 'osm') for m in p.members):
+        if any(m['source'] in ('atp', 'chain', 'osm') for m in p.members):
             continue
         f = p.fields()
         hit = next((dict(hosts[h], host=h) for h in host_candidates((f.get('website') or {}).get('value')) if h in hosts), None)

@@ -315,3 +315,28 @@ replaces D16.
   playgrounds, viewpoints, beaches, castles, monuments and the airport
   weren't in the saved inputs: they arrive with the next fetch on
   Actions. (D16 named airports, but they were never fetched.)
+
+**D22 (13 Dec 2026). Chains' own lists outside AllThePlaces count like
+AllThePlaces.** Proposed by Claude, pending the user's word on publishing
+the lists (below). Fresh's Finnish harvest of October 2026 (S-Etukortti,
+Raflaamo, Restel, nine store locators, five restaurant chains) is the
+builder's `chain` source.
+- A row is a chain's own listing of a branch: the same matcher links it,
+  and an unmatched venue becomes a place, as an AllThePlaces branch does.
+- Weight by age: 0.9 up to 60 days, 0.6 to 180 days (pins alone), 0.45
+  after (needs other evidence). Nothing refreshes the lists yet, so the
+  October harvest stops pinning places alone in April 2027 unless the
+  fetchers run on Actions by then.
+- Fresh's review holds stay: S-Etukortti records without a sure category
+  only add to places they match. Exceptions: a record Raflaamo lists too
+  is a restaurant, bar or café, and an ABC station selling fuel grades is
+  a fuel station.
+- Not places: services inside a host (in-store banking, charging points,
+  breakfast rooms), meeting and party rooms, terraces, private-booking
+  restaurants.
+- S-Etukortti hours stay out: they are dated weeks, not standing hours
+  (Fresh's decision). Restel's and the restaurant chains' weekly hours are
+  used.
+- Helsinki, offline on build 37's inputs: 541 rows; 435 link to existing
+  places, 75 new places (17 inside the area), 12 held. Pinned 11,750 →
+  11,802. Southend is unchanged.

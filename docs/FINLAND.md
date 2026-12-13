@@ -100,8 +100,10 @@ three new areas):
 - 10,001 of Fresh's map places are in the new packs.
 - 600 of the 1,101 not found are city-bike stations (City Bikes 415,
   Donkey Republic 299 in Fresh), which the builder leaves out as not
-  venues. Most of the rest come from Fresh's chain and official sources
-  (S-Etukortti, Raflaamo, locators): step 2.
+  venues. Of the other 501 (corrected 13 Dec), Fresh took 136 from
+  AllThePlaces, 158 from Overture, 140 from OSM and only about 55 from its
+  chain and official lists. 72 are fuel stations Fresh named by address
+  ("Helsinki Lirokuja 1"); the new packs have them under their brands.
 - 2,264 are in the new packs but search-only: OSM-only or OSM+Overture
   places whose OSM edit is older than six months (D13). 1,381 of them have
   a website, which the crawl reads (the cities are in the monthly crawl);
@@ -126,3 +128,33 @@ What the first builds showed and changed (12 Dec):
   2,235 (every neighbourhood and hamlet), and some are business words
   ("argos" in Dublin, "albert" in Brussels). A short hand list per city,
   as Southend has, is the better way if needed.
+
+## The chain lists, 13 Dec (step 2)
+
+Fresh's official inputs are the builder's `chain` source
+(`builder/sources/chain.py`, D22), read from a release of this
+repository (`chains-fi-2026-10-14`: Fresh's archive without its review
+folder). Per area: Helsinki 541 rows, Espoo 420, Vantaa 239.
+
+- Raflaamo and S-Etukortti overlap: almost every Raflaamo venue is an
+  S-Etukortti record too, and is kept once, with S-Etukortti's address.
+- Addresses come in several forms (Tokmanni's carry HTML and hours,
+  K-Rauta's are schema.org objects, Picnic's use double spaces); all are
+  read into street, postcode and town.
+- Street words are joined in address keys where the street comes first:
+  "Antti Korpin tie 3" (OSM) and "Antti Korpintie 3" (S-Etukortti) are one
+  address. Small effect (two more Overture links in Helsinki), but it let
+  Alepa Koskela join its place.
+- Helsinki offline (build 37's inputs): 435 rows link to existing places
+  (brand at the address 235, contained name 93, equal name 88), 75 are new
+  places (17 inside the area: Silmäasema, Oral, HOK-Elanto's legal
+  offices, Fazer Café, Picnic, Friends & Brgrs, K-Rauta Herttoniemi...),
+  12 are held for want of a category. Pinned 11,750 → 11,802.
+- Not yet: Fresh's `approved-matches.json` (your reviewed merges between
+  existing places; the builder has no "same place" decision yet), the
+  NoHo address evidence, and the fetchers on Actions. Until they run,
+  the October lists pin alone only until April 2027 (D22).
+
+Next for Finland: the Service Map (Helsinki's register of private
+restaurants, cafés and pubs, CC BY 4.0) and PRH, as corroboration for the
+places that are search-only.

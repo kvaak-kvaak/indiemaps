@@ -200,15 +200,18 @@ def addr_key(*parts):
     'Myllypurontie 1, 00920 Helsinki' in Finland; None when no number+street."""
     country = ADDRESS_COUNTRY['country']
     segs = [fold(seg) for text in parts for seg in (text or '').split(',')]
+    # Where the street comes first, its words are joined: 'Antti Korpin tie' and 'Antti Korpintie' are
+    # one street in Helsinki's sources (13 Dec).
+    glue = '' if country in STREET_FIRST else ' '
     if country in STREET_FIRST:
         for seg in segs:
             m = STREET_NUM.match(seg)
             if m and m.group(1).strip() not in NOT_STREET:
-                return m.group(2) + ' ' + ' '.join(ABBR.get(w, w) for w in m.group(1).split())
+                return m.group(2) + ' ' + glue.join(ABBR.get(w, w) for w in m.group(1).split())
     for n, seg in enumerate(segs):
         m = NUM_STREET.match(seg)
         if m and not (country not in (None, 'GB') and postal(seg, n == 0, country in STREET_FIRST)):
-            return m.group(1) + ' ' + ' '.join(ABBR.get(w, w) for w in m.group(2).split())
+            return m.group(1) + ' ' + glue.join(ABBR.get(w, w) for w in m.group(2).split())
     return None
 
 
