@@ -41,7 +41,8 @@ jobs:
   crawl:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Paris needs about 70 minutes for its monthly third (37,839 sites, 13 Dec); the pace per site is unchanged.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       # Four areas at a time: about 32 sites fetched at once across all runners (D20).
@@ -70,7 +71,7 @@ jobs:
       - name: Crawl
         run: |
           python -m builder.crawl.run --places last/places.jsonl.gz --previous prev/site.jsonl.gz \
-            --dead prev/dead.json --out out/crawl --budget-min 60
+            --dead prev/dead.json --out out/crawl --budget-min 90
       - name: Summary
         if: always()
         run: |
