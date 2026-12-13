@@ -16,16 +16,16 @@ import yaml
 
 from builder import assemble, lastgood, package, report, specimens
 from builder.common import read_rows, write_json
-from builder.sources import atp, ch, chain, fsa, osm, osnames, overture, servicemap, site
+from builder.sources import alimconfiance, atp, ch, chain, fsa, osm, osnames, overture, servicemap, site
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = {'osm': osm, 'atp': atp, 'chain': chain, 'overture': overture, 'fsa': fsa, 'ch': ch, 'servicemap': servicemap,
-           'site': site}
+           'alimconfiance': alimconfiance, 'site': site}
 REQUIRED = {'osm'}
 # Credits for the sources an area used; publish joins every area's (prepare.py).
 CREDITS = (('osm', 'OpenStreetMap contributors (ODbL)'), ('overture', 'Overture Maps Foundation (CDLA-Permissive-2.0)'),
            ('atp', 'AllThePlaces (CC0)'), ('fsa', 'Food Standards Agency (OGL)'), ('ch', 'Companies House (OGL)'),
-           ('servicemap', servicemap.ATTRIBUTION))
+           ('servicemap', servicemap.ATTRIBUTION), ('alimconfiance', alimconfiance.ATTRIBUTION))
 
 
 def fetch(region, cache, inputs, last, today):

@@ -358,3 +358,24 @@ the private ones come from MyHelsinki, re-imported daily.
   paged requests each, half a second apart). Credit: "City of Helsinki
   Service Map (CC BY 4.0)" in the manifest, which now joins every area's
   credits.
+
+**D24 (13 Dec 2026). France's Alim'confiance inspections play the food
+register's role.** Claude, under the user's "yes keep going". The
+national dataset (dgal.opendatasoft.com, `export_alimconfiance`, Licence
+Ouverte, keyless) holds about 70,000 official food-safety inspections of
+the last year, extracted daily, each with name, address and a position
+geocoded from the address.
+- Evidence only, linked like Helsinki's Service Map (D23): an inspection
+  confirms the place it matches (0.6 up to three years, as the British
+  register) and a low-confidence Overture listing on the spot.
+- Out: canteens (restauration collective), slaughterhouses and approved
+  processing plants (an `agrement` number), and establishments with a
+  closure date.
+- Each French area downloads only the inspections in its box (the
+  export's `in_bbox` filter).
+- French street abbreviations (France and Brussels): "ST" is saint, "BD"
+  boulevard, "AV" avenue. Brussels offline on build 38's inputs: 37 more
+  brand-at-address links, 35 fewer brand-on-spot links; Southend unchanged.
+- Looked at and parked: Norway's Smilefjes (unpublished from
+  data.norge.no, no coordinates) and Belgium's AFSCA open data (its page
+  did not load).

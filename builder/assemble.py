@@ -336,14 +336,17 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
                         linked_by_matcher=sum(rules.values()), rules=dict(rules),
                         no_coordinates=sum(1 for r in fsa if r['lat'] is None))
 
-    # Helsinki's Service Map (D23): the food register's role, with exact positions. It confirms the
-    # places it matches, and a low-confidence Overture listing of the same venue on the spot.
-    sm = [r for r in rows.get('servicemap', []) if r.get('name') and r['lat'] is not None and inside(halo, r['lat'], r['lon'])]
-    if sm:
-        links = match(namer, [cand(r) for r in sm], [p.anchor_cand() for p in places.values()])
+    # Registers with exact positions, in the food register's role: Helsinki's Service Map (D23) and
+    # France's Alim'confiance inspections (D24). Each confirms the places it matches, and a
+    # low-confidence Overture listing of the same venue on the spot; it never places one alone.
+    for source in ('servicemap', 'alimconfiance'):
+        reg = [r for r in rows.get(source, []) if r.get('name') and r['lat'] is not None and inside(halo, r['lat'], r['lon'])]
+        if not reg:
+            continue
+        links = match(namer, [cand(r) for r in reg], [p.anchor_cand() for p in places.values()])
         rules = collections.Counter()
         unmatched = []
-        for r in sm:
+        for r in reg:
             hit = links.get(r['ref'])
             if hit:
                 rule, y, d = hit
@@ -363,13 +366,13 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
                 places[o['ref']].add(r, 'corroborated-' + hit[0], hit[2])
                 made |= {r['ref'], o['ref']}
                 continue
-            audit.append(dict(ref=r['ref'], name=r['name'], reason='servicemap_unmatched', lat=r['lat'], lon=r['lon'],
-                              category=next((v for k, v in r['tags'].items() if k == 'amenity'), None)))
+            audit.append(dict(ref=r['ref'], name=r['name'], reason=f'{source}_unmatched', lat=r['lat'], lon=r['lon'],
+                              category=next(iter(v for k, v in r['tags'].items() if k != 'name'), None)))
         used |= made
         audit[:] = [x for x in audit if x['ref'] not in made]
-        stats['servicemap'] = dict(rows=len(rows.get('servicemap', [])), in_area=len(sm), linked=sum(rules.values()),
-                                   rules=dict(rules), corroborated_overture=len(made) // 2,
-                                   unmatched=len(unmatched) - len(made) // 2)
+        stats[source] = dict(rows=len(rows.get(source, [])), in_area=len(reg), linked=sum(rules.values()),
+                             rules=dict(rules), corroborated_overture=len(made) // 2,
+                             unmatched=len(unmatched) - len(made) // 2)
 
     # Website crawl results attach to the place they were crawled for, else by website.
     by_site = {}

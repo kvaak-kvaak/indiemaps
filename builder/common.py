@@ -151,6 +151,10 @@ def postcode(s):
 ABBR = {'rd': 'road', 'ave': 'avenue', 'av': 'avenue', 'cres': 'crescent', 'dr': 'drive', 'ln': 'lane',
         'gdns': 'gardens', 'pde': 'parade', 'cl': 'close', 'ct': 'court', 'sq': 'square', 'tce': 'terrace',
         'st': 'street', 'hwy': 'highway'}
+# French addresses (France, Brussels): 'ST' is saint, not street ('101 AV DU GENERAL DE GAULLE', 'RUE ST HONORE').
+ABBR_FR = {'av': 'avenue', 'ave': 'avenue', 'bd': 'boulevard', 'bld': 'boulevard', 'bvd': 'boulevard', 'st': 'saint',
+           'ste': 'sainte', 'fg': 'faubourg', 'fbg': 'faubourg', 'imp': 'impasse', 'chem': 'chemin', 'rte': 'route',
+           'pl': 'place', 'sq': 'square', 'gal': 'galerie', 'mal': 'marechal', 'gen': 'general', 'pdt': 'president'}
 # Applied to folded text, where '376-378', '4/9' and '12 & 14' read '376 378', '4 9', '12 and 14'.
 # A letter is any letter fold() keeps, so 'ø' and 'ß' count ('Bjørnstjerne Bjørnsons gate 5').
 L = r'[^\W\d_]'
@@ -203,15 +207,16 @@ def addr_key(*parts):
     # Where the street comes first, its words are joined: 'Antti Korpin tie' and 'Antti Korpintie' are
     # one street in Helsinki's sources (13 Dec).
     glue = '' if country in STREET_FIRST else ' '
+    abbr = ABBR_FR if country in ('FR', 'BE') else ABBR
     if country in STREET_FIRST:
         for seg in segs:
             m = STREET_NUM.match(seg)
             if m and m.group(1).strip() not in NOT_STREET:
-                return m.group(2) + ' ' + glue.join(ABBR.get(w, w) for w in m.group(1).split())
+                return m.group(2) + ' ' + glue.join(abbr.get(w, w) for w in m.group(1).split())
     for n, seg in enumerate(segs):
         m = NUM_STREET.match(seg)
         if m and not (country not in (None, 'GB') and postal(seg, n == 0, country in STREET_FIRST)):
-            return m.group(1) + ' ' + glue.join(ABBR.get(w, w) for w in m.group(2).split())
+            return m.group(1) + ' ' + glue.join(abbr.get(w, w) for w in m.group(2).split())
     return None
 
 

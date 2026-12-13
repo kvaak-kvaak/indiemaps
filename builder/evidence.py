@@ -79,6 +79,10 @@ def item(m, as_of):
     if src == 'servicemap':
         # On Helsinki's Service Map today (MyHelsinki, re-imported daily): like a recent inspection (D23).
         return dict(source=src, ref=m['ref'], kind='listed_by_city', date=date, weight=0.6)
+    if src == 'alimconfiance':
+        # An official food-safety inspection (France, D24): like the British food register.
+        return dict(source=src, ref=m['ref'], kind='inspected', date=date,
+                    weight=0.6 if age is not None and age <= 1095 else 0.4)
     return None
 
 
