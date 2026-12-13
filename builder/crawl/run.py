@@ -25,7 +25,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from builder.common import actions_only, write_json
+from builder.common import actions_only, fold, street_and_number, write_json
 from builder.crawl import sitehours as S
 
 CHAIN_HOSTS = 3
@@ -43,20 +43,33 @@ def host(url):
     return h[4:] if h.startswith('www.') else h
 
 
-def targets(places):
-    """{url: {name, postcode, place_ids}} for independents with an own website."""
+def localities(places):
+    """The area's place names, folded: city values on at least 3 places ('oslo', 'ixelles', 'brussel')."""
+    n = collections.Counter(fold((p['fields'].get('city') or {}).get('value')) for p in places)
+    return frozenset(c for c, k in n.items() if k >= 3 and len(c) >= 3 and not any(ch.isdigit() for ch in c))
+
+
+def targets(places, near=frozenset()):
+    """{url: {name, postcode, street, housenumber, place_ids}} for independents with an own website.
+    Without a street, the street and number come from the one-line address (13 Dec), unless the
+    'street' is one of the area's place names ('1030 Bruxelles')."""
     by_host = collections.Counter()
     picked = {}
     for p in places:
-        site = (p['fields'].get('website') or {}).get('value')
+        f = p['fields']
+        site = (f.get('website') or {}).get('value')
         if not site or p.get('status') == 'closed' or 'atp' in p['sources']:
             continue
         if not site.startswith(('http://', 'https://')):
             site = 'https://' + site
         by_host[host(site)] += 1
-        t = picked.setdefault(site, dict(name=p['name'], postcode=(p['fields'].get('postcode') or {}).get('value'),
-                                         street=(p['fields'].get('street') or {}).get('value'),
-                                         housenumber=(p['fields'].get('housenumber') or {}).get('value'), place_ids=[]))
+        street, number = ((f.get('street') or {}).get('value'), (f.get('housenumber') or {}).get('value'))
+        if not street:
+            street, number = street_and_number((f.get('address') or {}).get('value'))
+            if street in near:
+                street = number = None
+        t = picked.setdefault(site, dict(name=p['name'], postcode=(f.get('postcode') or {}).get('value'),
+                                         street=street, housenumber=number, place_ids=[]))
         t['place_ids'].append(p['id'])
     return {u: t for u, t in picked.items() if by_host[host(u)] < CHAIN_HOSTS}
 
@@ -167,7 +180,8 @@ def main():
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     places = read_jsonl(a.places)
-    want = targets(places)
+    near = localities(places)
+    want = targets(places, near)
     today = datetime.date.today()
     prev = {r['url']: upgrade(r) for r in read_jsonl(a.previous)} if a.previous else {}
     todo, held, recent = plan(want, prev, today, a.share)
@@ -193,7 +207,7 @@ def main():
             stopped = stopped or 'time'
             return None
         r = compact(url, t, S.process(dict(name=t['name'], website=url, postcode=t['postcode'], street=t.get('street'),
-                                              housenumber=t.get('housenumber'))))
+                                              housenumber=t.get('housenumber'), localities=near)))
         brake.note(r)
         return r
 

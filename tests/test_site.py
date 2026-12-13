@@ -21,6 +21,20 @@ def test_targets_skip_chains_closed_and_shared_hosts():
     assert list(t) == ['https://moonfish.co.uk'] and t['https://moonfish.co.uk']['place_ids'] == ['a', 'b']
 
 
+def test_targets_read_the_street_from_a_one_line_address():
+    def at(pid, address, city):
+        return dict(id=pid, name=pid, status='open', sources=['overture'],
+                    fields={'website': {'value': f'https://{pid}.no'}, 'address': {'value': address}, 'city': {'value': city}})
+    ps = [at('a', 'Nydalsveien 36', 'Oslo'), at('b', '1030 Bruxelles', 'Bruxelles'), at('c', 'Rue De Brabant, 130', 'BRUXELLES'),
+          at('d', 'Storgata 1', 'Oslo'), at('e', 'Thorvald Meyers gate 2', 'OSLO'), at('f', 'Rue Neuve 1', 'Bruxelles')]
+    near = crawl.localities(ps)
+    assert near == {'oslo', 'bruxelles'}
+    t = crawl.targets(ps, near)
+    assert (t['https://a.no']['street'], t['https://a.no']['housenumber']) == ('nydalsveien', '36')
+    assert t['https://b.no']['street'] is None and t['https://b.no']['housenumber'] is None
+    assert (t['https://c.no']['street'], t['https://c.no']['housenumber']) == ('rue de brabant', '130')
+
+
 def test_compact_keeps_facts_not_copy():
     res = dict(fetch_ok=True, crawled_at='2026-12-06', pages=[{'status': 200}], name_on_page=True,
                hours_primary='Mo-Fr 09:00-17:00', jsonld=[], extras={'menu': [{'url': 'https://m.co/menu.pdf'}],
@@ -89,6 +103,22 @@ def test_address_on_page_needs_this_premises_postcode_or_a_distinctive_street():
     assert S.address_on_page(['Storgata 12 B, 0184 Oslo'], '', '0184', 'Storgata', '12 B') == 'street'
     assert S.address_on_page(['Myllypurontie 13'], '', None, 'Myllypurontie', '1') is None
     assert S.address_on_page(['Myllypurontie'], '', None, 'Myllypurontie', None) is None
+    # Letters outside English stay whole (13 Dec).
+    assert S.address_on_page(['Ruseløkkveien 14, Oslo'], '', None, 'ruseløkkveien', '14') == 'street'
+    assert S.address_on_page(['Chaussée de Louvain 45'], '', None, 'Chaussee de Louvain', '45') == 'street'
+
+
+def test_four_digit_postcodes_need_a_place_name_or_postal_data():
+    near = frozenset({'oslo', 'bruxelles', 'schaerbeek', 'saint gilles'})
+    assert S.address_on_page(['Besøk oss: 0484 OSLO'], '', '0484', localities=near) == 'postcode'
+    assert S.address_on_page(['Rue de Brabant 130, B-1030 Schaerbeek'], '', '1030', localities=near) == 'postcode'
+    assert S.address_on_page(['1060 Saint-Gilles'], '', '1060', localities=near) == 'postcode'
+    assert S.address_on_page(['x'], '<span itemprop="postalCode">1030</span>', '1030') == 'postcode'
+    assert S.address_on_page(['x'], '{"postalCode": "1030"}', '1030') == 'postcode'
+    assert S.address_on_page(['Menu 1030 euros', 'Copyright 1030'], '', '1030', localities=near) is None
+    assert S.address_on_page(['Tel 02 513 1030 Bruxelles'], '', '1030', localities=near) is None
+    assert S.address_on_page(['0484 Oslo'], '', '0484') is None
+    assert S.address_on_page(['10300 Bruxelles'], '', '1030', localities=near) is None
 
 
 def test_closure_notices_are_permanent_ones_only():

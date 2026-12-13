@@ -212,6 +212,29 @@ def addr_key(*parts):
     return None
 
 
+BARE_NUMBER = re.compile(r'\d+[a-z]?')
+STREET_ONLY = re.compile(rf'{L}(?:{L}|\s)+')
+
+
+def street_and_number(text):
+    """(street, number), folded, from a one-line address written either way round: ('nydalsveien', '36')
+    from 'Nydalsveien 36', ('rue de brabant', '130') from 'Rue De Brabant, 130', ('high street', '12') from
+    '12 High Street'; (None, None) without both. For the crawl, when a place has an address but no street
+    (13 Dec: Overture gives most addresses in Oslo and Brussels as one line)."""
+    segs = [s for s in (fold(x) for x in (text or '').split(',')) if s]
+    for i, seg in enumerate(segs):
+        nxt = segs[i + 1] if i + 1 < len(segs) else ''
+        if STREET_ONLY.fullmatch(seg) and BARE_NUMBER.fullmatch(nxt) and seg not in NOT_STREET:
+            return seg, nxt
+        m = STREET_NUM.match(seg)
+        if m and m.group(1).strip() not in NOT_STREET:
+            return m.group(1).strip(), m.group(2)
+        m = NUM_STREET.match(seg)
+        if m and not postal(seg, i == 0, True) and m.group(2).strip() not in NOT_STREET:
+            return m.group(2).strip(), m.group(1)
+    return None, None
+
+
 # ------------------------------------------------------------------ rows
 
 JSON_COLS = ('tags', 'extra')

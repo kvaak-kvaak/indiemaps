@@ -19,6 +19,8 @@ for SPA sites (recorded here as js_required instead).
 import argparse, concurrent.futures, html, http.client, json, re, socket, ssl, threading, time, unicodedata, urllib.parse, urllib.error, urllib.request
 from pathlib import Path
 
+from builder.common import fold
+
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; IndieMapsBuilder/0.1; +https://github.com/kvaak-kvaak/indiemaps)'}
 CONNECT_TIMEOUT = 5   # dead hosts fail here, fast
 READ_TIMEOUT = 15     # slow-but-real shared hosting gets room
@@ -325,21 +327,35 @@ PLACEHOLDER_RE = re.compile(r"coming soon|under construction|launching soon|welc
                             r"|index of /", re.I)
 
 
-def address_on_page(texts, raw, postcode, street=None, housenumber=None):
+def address_on_page(texts, raw, postcode, street=None, housenumber=None, localities=()):
     """'postcode' or 'street' when this premises' own address is on a fetched page, else None.
     A national site's home page names the brand, not this branch's address."""
     pc = re.sub(r'\s+', '', postcode or '').lower()
     if len(pc) >= 5 and any(pc in re.sub(r'\s+', '', t).lower() for t in list(texts) + [raw]):
         return 'postcode'
-    s = ' '.join(norm(street).split())
-    if s and len(s.split()) >= 2 and s not in GENERIC_STREETS and any(s in ' '.join(norm(t).split()) for t in texts):
-        return 'street'
+    # Four-digit postcodes (Norway, Belgium, 13 Dec) are everyday numbers too: they count in the page's
+    # postalCode data, or followed by one of the area's place names ('0484 Oslo', '1030 Schaerbeek').
+    if re.fullmatch(r'\d{4}', pc):
+        if re.search(rf'postalcode["\']?\s*[:=>]\s*["\']?\s*{pc}(?!\d)', raw or '', re.I):
+            return 'postcode'
+        if localities:
+            near = '|'.join(re.escape(x) for x in sorted(localities, key=len, reverse=True))
+            pat = re.compile(rf'(?<!\d)(?<!\d ){pc} (?:{near})(?!\w)')
+            if any(pat.search(fold(t)) for t in texts):
+                return 'postcode'
+    # fold, not norm, from 13 Dec: norm cut 'Ruseløkkveien' and 'Général' into pieces.
+    s = fold(street)
+    pages = None
+    if s and len(s.split()) >= 2 and s not in GENERIC_STREETS:
+        pages = [fold(t) for t in texts]
+        if any(s in t for t in pages):
+            return 'street'
     # A one-word street ('Myllypurontie', 'Storgata', most Nordic ones) counts with this premises' number
     # beside it, either way round (12 Dec).
-    hn = ' '.join(norm(housenumber).split())
+    hn = fold(housenumber)
     if s and len(s.split()) == 1 and len(s) >= 6 and hn and s not in GENERIC_STREETS:
         pat = re.compile(rf'(?<!\w)(?:{re.escape(s)} {re.escape(hn)}|{re.escape(hn)} {re.escape(s)})(?!\w)')
-        if any(pat.search(' '.join(norm(t).split())) for t in texts):
+        if any(pat.search(t) for t in pages or [fold(t) for t in texts]):
             return 'street'
     return None
 
@@ -1008,7 +1024,8 @@ def _parse(poi, res, home, t_start):
                 res['regex'].append(h)
     res['regex'] = res['regex'][:10]
     texts = [home_text] + extra_texts
-    res['address_match'] = address_on_page(texts, html0, poi.get('postcode'), poi.get('street'), poi.get('housenumber'))
+    res['address_match'] = address_on_page(texts, html0, poi.get('postcode'), poi.get('street'), poi.get('housenumber'),
+                                           poi.get('localities') or ())
     res['closed_notice'] = closed_notice(texts)
     res['page_state'] = page_state(home_text, html0)
     primary, alt, conflict = verdict(res['jsonld'], res['regex'])

@@ -119,6 +119,18 @@ def test_address_keys_read_number_ranges():
     assert addr_key('Unit 3') is None and addr_key('SS1 2BH') is None
 
 
+def test_street_and_number_either_way_round():
+    from builder.common import street_and_number as sn
+    assert sn('Nydalsveien 36') == ('nydalsveien', '36')
+    assert sn('Rue De Brabant, 130') == ('rue de brabant', '130')
+    assert sn('12 High Street') == ('high street', '12')
+    assert sn('Myllypurontie 1, 00920 Helsinki') == ('myllypurontie', '1')
+    assert sn('10 rue de Rivoli, 75001 Paris') == ('rue de rivoli', '10')
+    assert sn('Chaussée de Louvain 45 bte 2') == ('chaussee de louvain', '45')
+    assert sn('0484 Oslo') == (None, None) and sn('Brussel-Zuid, Avenue Fonsy') == (None, None)
+    assert sn(None) == (None, None) and sn('Unit 3') == (None, None)
+
+
 def test_address_keys_follow_the_country():
     from builder.common import addr_key, address_country
     try:
