@@ -65,8 +65,8 @@
   (995024a).
 - Finland's chain lists (S-Etukortti, Raflaamo, Restel, nine store
   locators, five restaurant chains) are the builder's `chain` source (D22),
-  committed but not pushed: it needs the lists in a release Actions can
-  read (open question below). Helsinki offline: 435 rows link to existing
+  read from the public release `chains-fi-2026-10-14` (Fresh's archive
+  without its review folder). Helsinki offline: 435 rows link to existing
   places, 75 new places, pinned 11,750 → 11,802; Southend unchanged.
 - Address keys join street words where the street comes first ("Antti
   Korpin tie" = "Antti Korpintie").
@@ -81,9 +81,6 @@
   arrondissements.
 
 **Open questions for you:**
-- **Finland's chain lists:** the builds run in the public repo and can't
-  read the private Fresh release. Publish the lists (2.1 MB, no review
-  data) as a release of the public repo?
 - **City bikes:** City Bikes and Donkey Republic stations (714 in Fresh's
   Helsinki) are left out as not venues. Keep them out, or show them as
   static places?

@@ -317,8 +317,8 @@ replaces D16.
   Actions. (D16 named airports, but they were never fetched.)
 
 **D22 (13 Dec 2026). Chains' own lists outside AllThePlaces count like
-AllThePlaces.** Proposed by Claude, pending the user's word on publishing
-the lists (below). Fresh's Finnish harvest of October 2026 (S-Etukortti,
+AllThePlaces.** Proposed by Claude; the user approved it and publishing
+the lists on 13 Dec ("yes keep going"). Fresh's Finnish harvest of October 2026 (S-Etukortti,
 Raflaamo, Restel, nine store locators, five restaurant chains) is the
 builder's `chain` source.
 - A row is a chain's own listing of a branch: the same matcher links it,
