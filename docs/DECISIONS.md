@@ -379,3 +379,15 @@ geocoded from the address.
 - Looked at and parked: Norway's Smilefjes (unpublished from
   data.norge.no, no coordinates) and Belgium's AFSCA open data (its page
   did not load).
+
+**D25 (14 Dec 2026). Ireland's company register plays Companies House's
+role.** Claude, under the user's "yes keep going". The Companies
+Registration Office's open register (opendata.cro.ie, CC BY 4.0, keyless,
+updated daily, about 830,000 companies) supports a place the way D15 does
+in Britain: an active company ("Normal" status) with the place's name,
+registered at the place's own Eircode. An Eircode is one address, so the
+same Eircode is the same premises; companies without one (mostly old or
+dissolved) are not used. 8,374 of Dublin's 14,945 places carry an Eircode
+(build 39). Evidence only (0.6), never a position. Irish legal forms
+(DAC, CLG, Teoranta) are dropped from names before comparing, as Ltd is.
+Belgium's KBO needs an account, so it waits for the user.

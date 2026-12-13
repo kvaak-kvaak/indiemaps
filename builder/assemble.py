@@ -9,7 +9,8 @@ import re
 
 from builder import evidence
 from builder.categories import vetoed
-from builder.common import addr_key, address_country, area_test, fold, grow, hav, inside, postcode
+from builder.common import ADDRESS_COUNTRY, addr_key, address_country, area_test, fold, grow, hav, inside, postcode
+from builder.sources.cro import eircode
 from builder import categories as C
 from builder.common import Grid
 from builder.match import INFO_MIN, SAME_SPOT_M, Namer, cand, decide, match
@@ -161,7 +162,7 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     C.retag(rows)
     stale_decisions = []
     # Name statistics from the sources that place venues; the company register would swamp them.
-    allrows = [r for k, rs in rows.items() if k != 'ch' for r in rs if r.get('name')]
+    allrows = [r for k, rs in rows.items() if k not in ('ch', 'cro') for r in rs if r.get('name')]
     address_country(region.get('country'))
     namer = Namer(allrows, region.get('locality_words', ()))
     stats = collections.defaultdict(dict)
@@ -400,8 +401,10 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     if brand_hosts is not None:
         stats['brand_unlisted'] = dict(hosts=len(brand_hosts), places=len(unlisted))
     premises = {}
-    if rows.get('ch'):
-        premises, stats['ch'] = company_premises(namer, places, rows['ch'])
+    for source in ('ch', 'cro'):
+        if rows.get(source):
+            found, stats[source] = company_premises(namer, places, rows[source])
+            premises.update(found)
     in_area = area_test(region)
     out = []
     for p in places.values():
@@ -458,7 +461,7 @@ def user_decisions(places, decisions):
     return dict(confirmed), hidden, stale
 
 
-LEGAL_FORM = re.compile(r'\b(ltd|limited|plc|llp|cic|lp)\b\.?', re.I)
+LEGAL_FORM = re.compile(r'\b(ltd|limited|plc|llp|cic|lp|dac|clg|teoranta|teo)\b\.?', re.I)
 
 
 def company_premises(namer, places, companies):
@@ -475,8 +478,13 @@ def company_premises(namer, places, companies):
     proposals, uses = {}, collections.defaultdict(set)
     for p in places.values():
         f = p.fields()
-        pc = postcode((f.get('postcode') or {}).get('value') or '')
-        at = addr_key((f.get('address') or {}).get('value'), *(m.get('address') for m in p.members))
+        if ADDRESS_COUNTRY['country'] == 'IE':
+            # In Ireland an Eircode is one address: the same Eircode is the same premises (D25).
+            code = eircode((f.get('postcode') or {}).get('value')) or eircode((f.get('address') or {}).get('value'))
+            pc, at = (code.replace(' ', ''), 'eircode') if code else (None, None)
+        else:
+            pc = postcode((f.get('postcode') or {}).get('value') or '')
+            at = addr_key((f.get('address') or {}).get('value'), *(m.get('address') for m in p.members))
         if not pc or not at:
             continue
         hits = [c for c in by_pc.get(pc, ()) if c['extra']['premises'] == at
@@ -494,7 +502,7 @@ def company_premises(namer, places, companies):
             st['brightquery_only'] += 1
             continue
         c = hits[0]
-        out[pid] = dict(source='ch', ref=c['ref'], kind='company_premises', date=c['source_date'], weight=0.6,
+        out[pid] = dict(source=c['source'], ref=c['ref'], kind='company_premises', date=c['source_date'], weight=0.6,
                         company=c['name'])
     return out, dict(rows=len(companies), with_premises=sum(len(v) for v in by_pc.values()), places=len(out), **st)
 
