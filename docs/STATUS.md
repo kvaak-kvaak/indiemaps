@@ -70,15 +70,22 @@
   places, 75 new places, pinned 11,750 → 11,802; Southend unchanged.
 - Address keys join street words where the street comes first ("Antti
   Korpin tie" = "Antti Korpintie").
+- Helsinki's Service Map (D23) and France's Alim'confiance inspections
+  (D24) are evidence sources in the food register's role; Paris gets
+  French street abbreviations. Not yet seen on Actions: builds 49172391256
+  (six street-first cities) and 49173351310 (Finland and Paris) were
+  running when this was written; the Monday build covers all 55 areas.
+- The crawl gets 90 minutes a run (was 60), so Paris finishes its third.
 
 **Next:**
 - Finland: the Service Map (Helsinki's register of private restaurants,
   cafés and pubs, CC BY 4.0), then PRH; the chain fetchers on Actions.
 - Swedish and Norwegian chains from Fresh's `ci/europe-chain-probes.json`.
 - Street and postcode search outside Britain (OS names cover Britain only).
-- Paris: 37,839 websites is more than a third a month fits in an hour;
-  either a longer crawl budget for Paris or splitting it into
-  arrondissements.
+- Ireland: the CRO register (CC BY 4.0, daily CSV, 831,517 companies,
+  Eircodes on recent ones) for D15's rule. Belgium's KBO needs a free
+  account; Norway's Smilefjes is unpublished; AFSCA's page didn't load.
+- Finland: PRH, the chain fetchers on Actions, Fresh's reviewed matches.
 
 **Open questions for you:**
 - **City bikes:** City Bikes and Donkey Republic stations (714 in Fresh's
