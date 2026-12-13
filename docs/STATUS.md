@@ -1,36 +1,41 @@
 # Status
 
-12 December 2026. This file is overwritten, never appended.
+13 December 2026. This file is overwritten, never appended.
 
 **Live:**
 - **Phones:** they still read the Fresh preview from mid-October; Android
   also reads OG's `pois-2026-Q4`.
-- **New builder:** build 38 is on the test manifest
-  (`https://github.com/kvaak-kvaak/indiemaps/releases/download/test-manifest/manifest.json`):
-  55 areas. Only the test settings in both apps read it, and those app
-  changes are uncommitted.
+- **New builder:** builds 38 (all 55 areas) and 39 (the eight cities
+  again, with their first crawl) are on the test manifest
+  (`https://github.com/kvaak-kvaak/indiemaps/releases/download/test-manifest/manifest.json`).
+  Only the test settings in both apps read it, and those app changes are
+  uncommitted.
 - **Fresh** stays up until you have compared it with the new builder on a
   map of Southend.
 
-**Build 38 (12 Dec, commit da66415): all 55 areas published.**
+**Builds 38 and 39 (12-13 Dec): all published.**
 
 | | Areas | Places | Pinned | Search only | Answer key found / wrong |
 |---|---|---|---|---|---|
-| Great Britain | 47 | 215,126 | 131,305 | 82,417 | 43,216 / 1,378 |
-| Outside Britain | 8 | 206,202 | 113,225 | 91,426 | no key yet |
+| Great Britain (build 38) | 47 | 215,126 | 131,305 | 82,417 | 43,216 / 1,378 |
+| Outside Britain (build 39) | 8 | 206,201 | 114,877 | 89,775 | no key yet |
 
 - **Southend:** answer key 267 found, 2 wrong; the specimens that can be
   checked yet pass (11), 3 wait for later steps.
 - **Outside Britain:** Helsinki, Espoo, Vantaa, Stockholm, Oslo, Brussels,
-  Paris and Dublin, from OSM boundaries (`tools/areas.py`). They have OSM,
-  AllThePlaces and Overture only; the food register, Companies House and
-  OS names are British. Paris alone is 89,654 places.
-- **Helsinki against Fresh's pack:** 10,001 of Fresh's 11,102 map places
-  are in the new packs (with Espoo and Vantaa). 600 of the rest are
-  city-bike stations. 2,264 are search-only here; 1,381 of those have a
-  website for the crawl. Details in `docs/FINLAND.md`.
-- **The crawl of the eight cities** started after build 38 (a third of each
-  city's sites, D20).
+  Paris and Dublin, from OSM boundaries (`tools/areas.py`), with OSM,
+  AllThePlaces and Overture. The food register, Companies House and OS
+  names are British.
+- **First crawl of the eight cities (13 Dec):** a third of each city's
+  sites (Paris ran out of time at 10,830 of 12,600), refusals 2-5%, the
+  brake never needed. Pinned 113,225 → 114,877: Paris +748, Helsinki +344,
+  Stockholm +196, Dublin +187, Vantaa +96, Espoo +89. Oslo (-3) and
+  Brussels (-5) gained nothing because the address check missed their
+  pages (fixed, 995024a; it takes effect at their next crawl).
+- **Helsinki against Fresh's pack:** 9,962 of Fresh's 11,102 map places
+  are in the new packs (with Espoo and Vantaa); 600 of the rest are
+  city-bike stations. Fresh-pinned places that are search-only here:
+  2,264 → 1,891 after the first crawl. Details in `docs/FINLAND.md`.
 
 **What decides a pin:**
 - **Fresh's rules, carried over:** your Fresh review decisions; Meta
@@ -39,8 +44,8 @@
 - **Static places** (stations, schools, parks, sights, toilets, worship
   and the like) pin from OSM alone, however old the edit (D21).
 - **Own website:** counts only when a page shows the place's own address.
-  A closure notice (English, Finnish, Swedish, Norwegian, French, Dutch) or
-  a parked domain keeps the place off the map.
+  A closure notice (English, Finnish, Swedish, Norwegian, French, Dutch), a
+  dead site or a parked domain keeps the place off the map.
 - **Dropped:** Overture rows from Foursquare and AllThePlaces, and
   Microsoft rows in the UK except parcel points and post offices (D12).
   BrightQuery counts for nothing (D14).
@@ -54,25 +59,31 @@
   an area stops when more than 30 of its last 100 sites refuse (D20).
 - Problems open a GitHub issue labelled `automation`. None is open.
 
-**Changed on 12 Dec:**
-- D19, D20, D21 (above). The publish step no longer fails when GitHub
-  refuses a release on the built commit.
-- Prepare cuts one OSM box per area and deletes each national extract
-  after cutting; AllThePlaces is read once for all countries.
-- Outside Britain: addresses read in the country's order ("Myllypurontie
-  1"); same-address links need a contained name; local words like
-  "ravintola" and "oy" are ignored in names. Britain's results are
-  unchanged.
-- Finland's raw chain harvests (980 files) are a draft release in the
-  private Fresh repo, `finland-raw-harvests-2026-10`.
+**Changed on 13 Dec:**
+- The crawl reads the street from one-line addresses and accepts 4-digit
+  postcodes (Norway, Belgium) next to one of the area's place names
+  (995024a).
+- Finland's chain lists (S-Etukortti, Raflaamo, Restel, nine store
+  locators, five restaurant chains) are the builder's `chain` source (D22),
+  committed but not pushed: it needs the lists in a release Actions can
+  read (open question below). Helsinki offline: 435 rows link to existing
+  places, 75 new places, pinned 11,750 → 11,802; Southend unchanged.
+- Address keys join street words where the street comes first ("Antti
+  Korpin tie" = "Antti Korpintie").
 
 **Next:**
-- The Finland port (`docs/FINLAND.md`): Fresh's chain and official sources
-  (S-Etukortti, Raflaamo, store locators), then PRH and the Service Map.
+- Finland: the Service Map (Helsinki's register of private restaurants,
+  cafés and pubs, CC BY 4.0), then PRH; the chain fetchers on Actions.
 - Swedish and Norwegian chains from Fresh's `ci/europe-chain-probes.json`.
 - Street and postcode search outside Britain (OS names cover Britain only).
+- Paris: 37,839 websites is more than a third a month fits in an hour;
+  either a longer crawl budget for Paris or splitting it into
+  arrondissements.
 
 **Open questions for you:**
+- **Finland's chain lists:** the builds run in the public repo and can't
+  read the private Fresh release. Publish the lists (2.1 MB, no review
+  data) as a release of the public repo?
 - **City bikes:** City Bikes and Donkey Republic stations (714 in Fresh's
   Helsinki) are left out as not venues. Keep them out, or show them as
   static places?
