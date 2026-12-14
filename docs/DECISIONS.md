@@ -391,3 +391,20 @@ dissolved) are not used. 8,374 of Dublin's 14,945 places carry an Eircode
 (build 39). Evidence only (0.6), never a position. Irish legal forms
 (DAC, CLG, Teoranta) are dropped from names before comparing, as Ltd is.
 Belgium's KBO needs an account, so it waits for the user.
+
+**D26 (14 Dec 2026). City-bike stations are searchable, never map pins.**
+The user: "city bikes should be searchable, but don't know how to display
+on the map. There are too many in some cities so they crowd the map".
+- **What:** OSM's (and AllThePlaces') bike-share stations
+  (`amenity=bicycle_rental`) come in as places with search-only status,
+  whatever their evidence, so they're in the search database and on place
+  cards but get no pin. Until 14 Dec they were left out as not a venue.
+- **Not covered:** staffed rental shops (`bicycle_rental=shop`, or a
+  `shop` tag) are businesses and pin like any other.
+- **Names:** an unnamed station takes its network's name ("Helsinki City
+  Bikes"), else "City bikes".
+- **Merging:** a station never joins a place of another kind, so a
+  "Kamppi" station stays apart from Kamppi shopping centre.
+- **Crawl:** stations are never crawled.
+- **Later:** a map layer off by default, with car parks (D21), once the
+  apps have a category checklist.

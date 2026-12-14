@@ -35,7 +35,7 @@ def normalize(feature):
     closed = C.lifecycle(tags)
     if not (C.is_venue(tags) or closed):
         return None
-    name = tags.get('name') or tags.get('brand') or C.UNNAMED.get(C.primary(tags))
+    name = tags.get('name') or tags.get('brand') or C.unnamed(tags)
     if not name:
         return None
     g = feature.get('geometry') or {}

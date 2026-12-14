@@ -25,6 +25,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
+from builder import categories as C
 from builder.common import actions_only, fold, street_and_number, write_json
 from builder.crawl import sitehours as S
 
@@ -58,7 +59,8 @@ def targets(places, near=frozenset()):
     for p in places:
         f = p['fields']
         site = (f.get('website') or {}).get('value')
-        if not site or p.get('status') == 'closed' or 'atp' in p['sources'] or 'chain' in p['sources']:
+        if not site or p.get('status') == 'closed' or 'atp' in p['sources'] or 'chain' in p['sources'] \
+                or C.search_only(p.get('tags')):
             continue
         if not site.startswith(('http://', 'https://')):
             site = 'https://' + site

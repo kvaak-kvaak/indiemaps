@@ -413,6 +413,8 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
         ev = evidence.assess(p.members, as_of, extra=extra)
         if p.id in hidden:
             ev = dict(ev, status='hidden', hidden_by=hidden[p.id])
+        elif ev['status'] == 'open' and C.search_only(p.tags()):
+            ev = dict(ev, status='unknown', search_only='city_bikes')
         out.append(dict(
             id=p.id, name=p.fields().get('name', {}).get('value'), position=pos,
             in_region=in_area(pos['lat'], pos['lon']),

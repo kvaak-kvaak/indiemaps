@@ -9,7 +9,7 @@ NOT_VENUE = {
                 'waste_basket', 'bicycle_parking', 'recycling', 'vending_machine', 'charging_station', 'atm',
                 'shelter', 'drinking_water', 'grit_bin', 'waste_disposal', 'post_depot', 'parcel_locker',
                 'motorcycle_parking', 'bbq', 'clock', 'loading_dock', 'letter_box', 'water_point',
-                'bicycle_rental', 'public_bookcase', 'money_transfer', 'hunting_stand', 'feeding_place',
+                'public_bookcase', 'money_transfer', 'hunting_stand', 'feeding_place',
                 'lounger', 'fountain', 'watering_place', 'ticket_validator', 'compressed_air'},
     'leisure': {'pitch', 'picnic_table', 'slipway', 'track', 'firepit', 'outdoor_seating',
                 'common', 'bleachers', 'swimming_area', 'fitness_station', 'bandstand'},
@@ -33,7 +33,8 @@ STATIC = {
 STATIC_KEYS = ('railway', 'public_transport', 'aeroway', 'natural', 'historic')
 SMALL_MEMORIALS = {'plaque', 'blue_plaque', 'bench', 'stolperstein'}
 # Static places OSM often leaves unnamed get their kind as a name.
-UNNAMED = {('amenity', 'toilets'): 'Toilets', ('leisure', 'playground'): 'Playground'}
+UNNAMED = {('amenity', 'toilets'): 'Toilets', ('leisure', 'playground'): 'Playground',
+           ('amenity', 'bicycle_rental'): 'City bikes'}
 # Never the target of a name match: shared names with nearby businesses are common.
 VETO = {'amenity': {'school', 'kindergarten', 'college', 'university', 'childcare'},
         'leisure': {'park', 'pitch', 'playground', 'nature_reserve', 'garden', 'common'}}
@@ -95,6 +96,22 @@ def kind(tags):
 def kind_conflict(a, b):
     """True when both kinds are known and differ (a Co-op food store and a Co-op funeral home)."""
     return bool(a and b and a != b)
+
+
+def search_only(tags):
+    """A city-bike station (D26): searchable, never a map pin, as there are too many in some cities.
+    A staffed rental shop (bicycle_rental=shop, or a shop tag) is a business like any other."""
+    tags = tags or {}
+    return primary(tags) == ('amenity', 'bicycle_rental') and tags.get('bicycle_rental') != 'shop' \
+        and not tags.get('shop')
+
+
+def unnamed(tags):
+    """A name for a place OSM leaves unnamed, or None: a city-bike station by its network."""
+    p = primary(tags or {})
+    if p == ('amenity', 'bicycle_rental'):
+        return tags.get('network') or tags.get('operator') or UNNAMED[p]
+    return UNNAMED.get(p)
 
 
 def is_venue(tags):
