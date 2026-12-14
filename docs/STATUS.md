@@ -72,9 +72,14 @@
   Korpin tie" = "Antti Korpintie").
 - Helsinki's Service Map (D23) and France's Alim'confiance inspections
   (D24) are evidence sources in the food register's role; Paris gets
-  French street abbreviations. Not yet seen on Actions: builds 49172391256
-  (six street-first cities) and 49173351310 (Finland and Paris) were
-  running when this was written; the Monday build covers all 55 areas.
+  French street abbreviations. First runs on Actions (14 Dec, build
+  49173351310): the Service Map gave Helsinki 1,546 venues, 1,338 linked
+  to places, pinned 12,153 -> 12,396 (Espoo +11, Vantaa +2: the map
+  lists few venues there). Alim'confiance gave Paris 5,220 inspected
+  premises, 3,268 linked, 205 Overture listings confirmed, pinned
+  51,918 -> 52,408. The chain lists' first Actions run (49172391256):
+  Helsinki +58, Espoo +24, Vantaa +17 pinned.
+- Ireland's company register (D25) first runs in the Monday build.
 - The crawl gets 90 minutes a run (was 60), so Paris finishes its third.
 
 **Next:**
