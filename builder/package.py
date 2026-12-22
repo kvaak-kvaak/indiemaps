@@ -156,9 +156,13 @@ def search_words(r):
     """The words a details record is found by: name, aliases, address, postcode, kind, cuisine, brand,
     and the name written without spaces ('TA-KO' is found by 'ta ko' and 'tako')."""
     f, t = r['fields'], r['tags']
+    e = (r.get('enrichment') or {}).get('data') or {}
+    diets = ' '.join(label for key, label in (('vegetarian_friendly', 'vegetarian'), ('vegan_options', 'vegan'),
+                                              ('gluten_free', 'gluten free'), ('halal', 'halal'), ('kosher', 'kosher'))
+                     if e.get(key) == 'Y' or t.get(f"diet:{label.replace(' ', '_')}") in ('yes', 'only'))
     words = ' '.join(x for x in [r['name'], *r['aliases'], f.get('address', ''), f.get('postcode', ''),
                                   r['category'].replace('_', ' '), t.get('cuisine', '').replace(';', ' ').replace('_', ' '),
-                                  f.get('brand', '')] if x)
+                                  f.get('brand', ''), e.get('cuisines', '').replace(',', ' '), diets] if x)
     return fold(words) + ' ' + fold(r['name']).replace(' ', '')
 
 

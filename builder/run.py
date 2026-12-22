@@ -16,7 +16,7 @@ import yaml
 
 from builder import assemble, lastgood, package, report, specimens
 from builder.common import read_rows, write_json
-from builder.sources import alimconfiance, atp, ch, chain, cro, fsa, osm, osnames, overture, servicemap, site
+from builder.sources import alimconfiance, atp, ch, chain, cro, fsa, osm, osnames, overture, reviews, servicemap, site
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = {'osm': osm, 'atp': atp, 'chain': chain, 'overture': overture, 'fsa': fsa, 'ch': ch, 'cro': cro, 'servicemap': servicemap,
@@ -66,8 +66,10 @@ def main():
     decisions = [d for f in dfiles for d in (yaml.safe_load(f.read_text()) or [])]
     hosts_file = inputs / 'atp-hosts.json'
     hosts = json.loads(hosts_file.read_text()) if hosts_file.exists() and 'error' not in snaps.get('atp', {}) else None
+    # The review cut is decrypted in memory and never saved with the inputs (D27).
+    review_rows, snaps['reviews'] = reviews.load(region, a.cache)
     places, audit, stats, namer = assemble.build(region, rows, as_of, region.get('overture_min_confidence', 0.77), decisions,
-                                                 brand_hosts=hosts)
+                                                 brand_hosts=hosts, reviews=review_rows)
     key = assemble.answer_key(namer, rows, places)
     # None: inputs saved before names were fetched (an offline rebuild of an older build).
     names = None if 'names' not in snaps else [] if 'error' in snaps['names'] else osnames.read(inputs / 'names.parquet')

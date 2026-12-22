@@ -211,6 +211,8 @@ jobs:
         env:
           OSM_EXTRACTS_SHARED: '1'
           OS_NAMES_SHARED: '1'
+          # Decrypts the review cut in memory (D27); forks and pull requests don't get it.
+          REVIEW_CUT_KEY: ${{ secrets.REVIEW_CUT_KEY }}
           # A commit message containing [overpass] tests the OSM fallback.
           OSM_VIA: ${{ contains(github.event.head_commit.message, '[overpass]') && 'overpass' || '' }}
         run: |

@@ -416,3 +416,29 @@ on the map. There are too many in some cities so they crowd the map".
 - **Crawl:** stations are never crawled.
 - **Later:** a map layer off by default, with car parks (D21), once the
   apps have a category checklist.
+
+**D27 (22 Dec 2026). The review cut goes into the builds, encrypted.**
+The user asked why the app showed no review information. The cut
+(`data/ta-v2`, D4) had waited since 5 Dec for a home Actions could read
+without the public repo publishing it. The user chose an encrypted
+release asset.
+- **Where:** release `review-cut-v2`, `review-cut-v2.tar.enc` (AES-256,
+  openssl with PBKDF2). The key is the Actions secret `REVIEW_CUT_KEY`;
+  the user's copy is `~/.config/indiemaps/review-cut.key`. The area job
+  decrypts it in memory and keeps only its own country's rows in its box:
+  nothing readable goes into `inputs/`, the caches or the artifacts, and
+  builds without the key (offline rebuilds, forks) have no enrichment.
+- **Linking:** each row links to one food place by the register rules; a
+  place that two different rows want gets neither. Rows never become
+  members, so nothing from the cut decides a pin, a name or an address.
+- **What a place gets** (only where better sources lack it, D6):
+  cuisines, diets, amenities (wheelchair, dogs, playground, live music,
+  outdoor seating, highchairs, reservations, alcohol, parking), price
+  level, meals, dishes and keywords, and the dump's opening hours when no
+  other source has hours. Written in Fresh's `enrichment` shape, which
+  both apps already read.
+- **Badges (D7):** the apps read a score and apply 90, 80 and 65, so a
+  place gets exactly 90, 80 or 65: the badge's threshold, never a share
+  of reviews.
+- **Southend** (build 44's inputs): 625 rows in the box, 367 places
+  enriched, 185 with a badge; pins and answer key unchanged.

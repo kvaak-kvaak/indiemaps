@@ -157,8 +157,9 @@ def node_twins(nodes):
     return {m['ref']: g[0]['ref'] for g in groups for m in g[1:]}
 
 
-def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
-    """rows: {source: [row]}; brand_hosts: {host: {brand, national, here}} from AllThePlaces.
+def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None, reviews=()):
+    """rows: {source: [row]}; brand_hosts: {host: {brand, national, here}} from AllThePlaces;
+    reviews: rows of the review cut, kept out of rows so they never become members (D27).
     Returns (places, audit, stats, namer)."""
     C.retag(rows)
     # AllThePlaces' bike-share feeds (GBFS) list every dockless parking zone as a station: 17,000 in
@@ -413,6 +414,9 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
         if rows.get(source):
             found, stats[source] = company_premises(namer, places, rows[source])
             premises.update(found)
+    enriched = {}
+    if reviews:
+        enriched, stats['reviews'] = review_enrichment(namer, places, reviews)
     in_area = area_test(region)
     out = []
     for p in places.values():
@@ -433,6 +437,7 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
             positions=[dict(ref=m['ref'], source=m['source'], precision=m['precision'], lat=m['lat'], lon=m['lon'])
                        for m in p.pinned()],
             **site_links(p),
+            **({'enrichment': enriched[p.id]} if p.id in enriched else {}),
         ))
     for r in closed_osm:
         audit.append(dict(ref=r['ref'], name=r['name'], reason='osm_lifecycle', lifecycle=r['extra']['lifecycle'],
@@ -440,6 +445,79 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     stats['decisions'] = dict(given=len(decisions), applied=by_decision, confirmed=len(confirmed), hidden=len(hidden),
                               not_applied=len(stale_decisions), not_applied_list=stale_decisions[:50])
     return out, audit, dict(stats), namer
+
+
+# The review cut's amenities as the keys both apps read (Fresh's 'feat_' names), with the OSM tag
+# that, when present, says the same thing better (D6: the cut only fills gaps).
+AMENITIES = (('wheelchair_accessible', 'feat_wheelchair', 'wheelchair'), ('dog_friendly', 'feat_dog', 'dog'),
+             ('playgrounds', 'feat_play', 'playground'), ('live_music', 'feat_music', 'live_music'),
+             ('outdoor_seating', 'feat_outdoor', 'outdoor_seating'), ('highchairs_available', 'feat_highchair', 'highchair'),
+             ('reservations', 'feat_reservations', 'reservation'), ('serves_alcohol', 'feat_alcohol', 'drink:alcohol'),
+             ('full_bar', 'feat_alcohol', 'drink:alcohol'), ('wine_and_beer', 'feat_alcohol', 'drink:alcohol'))
+PARKING = {'parking_available', 'street_parking', 'free_off_street_parking', 'validated_parking', 'valet_parking'}
+DIETS = (('vegetarian', 'vegetarian_friendly'), ('vegan', 'vegan_options'), ('gluten_free', 'gluten_free'),
+         ('halal', 'halal'), ('kosher', 'kosher'))
+# Both apps turn the Wilson bound x100 into a badge at 90, 80 and 65 (D7); the cut keeps only the
+# badge, so its threshold is what they get, never a share of reviews.
+BADGE_SCORE = {'highly_recommended': 90, 'recommended': 80, 'okay': 65}
+
+
+def gap_fill(p, cut):
+    """Fresh's enrichment shape from one cut row, each field only where the place lacks it (D6)."""
+    t, f = p.tags(), p.fields()
+    data = {}
+    if cut.get('cuisines') and not t.get('cuisine'):
+        data['cuisines'] = ', '.join(cut['cuisines'])
+    for diet, key in DIETS:
+        if diet in (cut.get('diets') or []) and not t.get(f'diet:{diet}'):
+            data[key] = 'Y'
+    have = set(cut.get('amenities') or [])
+    for slug, key, osm in AMENITIES:
+        if slug in have and not t.get(osm):
+            data[key] = True
+    if have & PARKING and not t.get('parking'):
+        data['feat_parking'] = True
+    for key in ('meals', 'kinds', 'keywords'):
+        if cut.get(key):
+            data[key] = ', '.join(cut[key])
+    if cut.get('price_level'):
+        data['price_level'] = cut['price_level']
+    if cut.get('hours_json') and not f.get('opening_hours'):
+        data['original_open_hours'] = cut['hours_json']
+    scores = {'wilson': BADGE_SCORE[cut['badge']]} if cut.get('badge') in BADGE_SCORE else {}
+    if not data and not scores:
+        return None
+    return dict(source='review_cut', data=data, scores=scores)
+
+
+def review_enrichment(namer, places, reviews):
+    """{place_id: enrichment}, and stats. Each cut row links to one place by the same rules as the
+    registers; a place that two different rows link to gets neither (Fresh's rule). Rows never become
+    members: no evidence, names, fields or positions come from the cut."""
+    import json
+    # Every row's best place before the 1:1 step, so two different rows wanting one place are seen.
+    # Food places only: the dump is restaurants, cafés, bars and food shops, and a yoga studio or a
+    # hotel sharing a name with one is not it (Southend, 22 Dec).
+    food = [p.anchor_cand() for p in places.values() if C.kind(p.tags()) == 'food']
+    links, prop = match(namer, [cand(r) for r in reviews], food, proposals=True)
+    by_place, rules = collections.defaultdict(list), collections.Counter()
+    for r in reviews:
+        hit = prop.get(r['ref'])
+        if hit:
+            by_place[hit[1]['ref']].append(r)
+        if r['ref'] in links:
+            rules[links[r['ref']][0]] += 1
+    out, ambiguous = {}, 0
+    for pid, rs in by_place.items():
+        if len({json.dumps(r['extra']['cut'], sort_keys=True, default=str) for r in rs}) > 1:
+            ambiguous += 1
+            continue
+        e = gap_fill(places[pid], rs[0]['extra']['cut'])
+        if e:
+            out[pid] = e
+    badges = collections.Counter(e['scores'].get('wilson') for e in out.values() if e['scores'])
+    return out, dict(rows=len(reviews), linked=sum(rules.values()), rules=dict(rules), places=len(out),
+                     ambiguous=ambiguous, badges={str(k): v for k, v in sorted(badges.items())})
 
 
 def overture_contributor(r, country):
