@@ -177,14 +177,15 @@ def fetch(region, cache, out):
     inbox = [r for r in national_rows if inside(box, r['lat'], r['lon'])]
     hosts = brand_hosts(national_rows, inbox)
     write_json(hosts, Path(out) / 'atp-hosts.json')
-    rows = [r for r in inbox if C.is_venue(r['tags'])]
+    # Bike-share feeds list dockless parking zones as stations; city bikes come from OSM (D26).
+    rows = [r for r in inbox if C.is_venue(r['tags']) and not C.search_only(r['tags'])]
     for r in rows:
         # The cached national file joined number and street British-style; a spider's own street
         # address or full address stays as the brand wrote it (12 Dec).
         if r['housenumber'] and r['street'] and r['address'] == f"{r['housenumber']} {r['street']}":
             r['address'] = join_address(r['housenumber'], r['street'], region['country'])
     skipped = collections.Counter(next((f'{k}={r["tags"][k]}' for k in C.POI_KEYS if r['tags'].get(k)), 'none')
-                                  for r in inbox if not C.is_venue(r['tags']))
+                                  for r in inbox if not C.is_venue(r['tags']) or C.search_only(r['tags']))
     write_rows(rows, Path(out) / 'atp.parquet')
     ledger = json.loads(path.with_suffix('.ledger.json').read_text())
     spiders = collections.Counter(r['extra'].get('spider') for r in rows)

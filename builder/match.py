@@ -23,7 +23,7 @@ import re
 
 from rapidfuzz.distance import JaroWinkler, Levenshtein
 
-from builder.categories import host, kind, kind_conflict, vetoed
+from builder.categories import host, kind, kind_conflict, search_only, vetoed
 from builder.common import ADDRESS_COUNTRY, Grid, addr_key, fold, hav, postcode
 
 SAME_SPOT_M = 15
@@ -115,7 +115,7 @@ def cand(r):
     return dict(ref=r['ref'], name=r['name'], brand=r.get('brand'), lat=r['lat'], lon=r['lon'],
                 pc=postcode(r.get('postcode')) or postcode(r.get('address')),
                 addr=addr_key(r.get('address')), veto=vetoed(r.get('tags') or {}), host=host(r.get('tags')),
-                kind=kind(r.get('tags')))
+                kind=kind(r.get('tags')), bike=search_only(r.get('tags')))
 
 
 class Namer:
@@ -213,6 +213,9 @@ def decide(namer, x, y, d):
     # A school, park or playground is never the target of another kind's name,
     # but two schools (or two parks) may be one place.
     if y.get('veto') and not x.get('veto'):
+        return None
+    # A city-bike station links only with another (D26).
+    if bool(x.get('bike')) != bool(y.get('bike')):
         return None
     pc_both = bool(x.get('pc') and y.get('pc'))
     pc_same = pc_both and x['pc'] == y['pc']

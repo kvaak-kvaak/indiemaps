@@ -97,7 +97,8 @@ def osm_duplicates(namer, rows):
         areas = [r for r in group if not r['ref'].startswith('osm:n')] if not namer.is_brand(group[0]['name']) else []
         to_node = {}
         for a in areas:
-            near = [(hav(a['lat'], a['lon'], n['lat'], n['lon']), n) for n in nodes if n['ref'] not in to_node.values()]
+            near = [(hav(a['lat'], a['lon'], n['lat'], n['lon']), n) for n in nodes if n['ref'] not in to_node.values()
+                    and not C.apart(a.get('tags'), n.get('tags'))]
             near = [x for x in near if x[0] <= OSM_DUPLICATE_M]
             if len(near) == 1:
                 to_node[a['ref']] = near[0][1]['ref']
@@ -129,7 +130,7 @@ def twins(a, b):
     'Vape Store'. The names share their name key ('Hazev', 'Hazev Restaurant')."""
     if abs(int(a['ref'][5:]) - int(b['ref'][5:])) < MAPPED_TOGETHER:
         return False
-    if C.kind_conflict(C.kind(a.get('tags')), C.kind(b.get('tags'))):
+    if C.kind_conflict(C.kind(a.get('tags')), C.kind(b.get('tags'))) or C.apart(a.get('tags'), b.get('tags')):
         return False
     fa, fb = (a.get('extra') or {}).get('fhrs_id'), (b.get('extra') or {}).get('fhrs_id')
     if fa and fb and str(fa).strip() != str(fb).strip():
@@ -160,6 +161,11 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
     """rows: {source: [row]}; brand_hosts: {host: {brand, national, here}} from AllThePlaces.
     Returns (places, audit, stats, namer)."""
     C.retag(rows)
+    # AllThePlaces' bike-share feeds (GBFS) list every dockless parking zone as a station: 17,000 in
+    # Paris (21 Dec). City-bike stations come from OSM only (D26).
+    feeds = [r for r in rows.get('atp', []) if C.search_only(r['tags'])]
+    if feeds:
+        rows['atp'] = [r for r in rows['atp'] if not C.search_only(r['tags'])]
     stale_decisions = []
     # Name statistics from the sources that place venues; the company register would swamp them.
     allrows = [r for k, rs in rows.items() if k not in ('ch', 'cro') for r in rs if r.get('name')]
@@ -181,6 +187,8 @@ def build(region, rows, as_of, min_confidence, decisions=(), brand_hosts=None):
         places[node].add(area_row, 'osm-duplicate', hav(area_row['lat'], area_row['lon'], node_row['lat'], node_row['lon']))
         by_member[area] = places[node]
     stats['osm'] = dict(rows=len(rows.get('osm', [])), lifecycle=len(closed_osm), duplicates_merged=len(dup))
+    if feeds:
+        stats['atp_bike_feeds_dropped'] = len(feeds)
 
     audit = []
     held_low = []
@@ -559,7 +567,7 @@ def place_cand(p):
     f = {k: v['value'] for k, v in p['fields'].items()}
     return dict(ref=p['id'], name=p['name'], brand=f.get('brand'), lat=p['position']['lat'], lon=p['position']['lon'],
                 pc=postcode(f.get('postcode')) or postcode(f.get('address')), addr=addr_key(f.get('address')),
-                veto=vetoed(p['tags']), host=C.host(p['tags']), kind=C.kind(p['tags']))
+                veto=vetoed(p['tags']), host=C.host(p['tags']), kind=C.kind(p['tags']), bike=C.search_only(p['tags']))
 
 
 def answer_key(namer, rows, places):

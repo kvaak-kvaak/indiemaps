@@ -42,3 +42,29 @@ def test_a_station_named_after_a_place_beside_it_stays_apart():
     by = {p['id']: p for p in places}
     assert 'osm:n72' in by and by['osm:n72']['refs'] == ['osm:n72']
     assert 'osm:n72' not in by['osm:n1']['refs']
+
+
+def test_dockless_zones_and_bike_feeds_stay_out_and_stations_never_join_venues():
+    from builder.common import row
+    assert not C.is_venue({'amenity': 'bicycle_rental', 'bicycle_rental': 'dropoff_point'})
+    r = rows()
+    r['osm'] += [osm('osm:n73', 'Charles V', 51.56, 0.70, amenity='bicycle_rental', bicycle_rental='docking_station')]
+    r['overture'] += [row(ref='ovt:h', source='overture', name='Hôtel Charles V', lat=51.56, lon=0.70, precision='building',
+                          source_date='2026-11-01', tags={'tourism': 'hotel'},
+                          extra={'confidence': 0.95, 'category': 'hotel', 'datasets': ['meta']})]
+    r['atp'] += [row(ref='atp:gbfs/lime:1', source='atp', name='updated', lat=51.56, lon=0.70, precision='brand',
+                     source_date='2026-11-30', tags={'amenity': 'bicycle_rental', 'network': 'Lime'}, extra={'spider': 'gbfs'})]
+    places, _, stats, _ = assemble.build(REGION, r, AS_OF, 0.77)
+    by = {p['id']: p for p in places}
+    assert by['osm:n73']['refs'] == ['osm:n73']
+    assert not any('atp:gbfs/lime:1' in p['refs'] for p in places) and stats['atp_bike_feeds_dropped'] == 1
+    assert any(p['refs'] == ['ovt:h'] for p in places)
+
+
+def test_a_station_beside_the_square_it_is_named_after_stays_apart():
+    r = rows()
+    r['osm'] += [osm('osm:n74', "Square d'Anvers", 51.57, 0.70, amenity='bicycle_rental', bicycle_rental='docking_station'),
+                 osm('osm:w75', "Square d'Anvers", 51.5701, 0.70, leisure='park')]
+    places, _, _, _ = assemble.build(REGION, r, AS_OF, 0.77)
+    by = {p['id']: p for p in places}
+    assert by['osm:n74']['refs'] == ['osm:n74'] and by['osm:w75']['status'] == 'open'

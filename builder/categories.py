@@ -98,12 +98,22 @@ def kind_conflict(a, b):
     return bool(a and b and a != b)
 
 
+# Parking zones of dockless bikes and scooters, not stations (Dott, Voi and Lime map thousands in Paris).
+DOCKLESS = {'dropoff_point', 'free_floating'}
+
+
 def search_only(tags):
     """A city-bike station (D26): searchable, never a map pin, as there are too many in some cities.
     A staffed rental shop (bicycle_rental=shop, or a shop tag) is a business like any other."""
     tags = tags or {}
     return primary(tags) == ('amenity', 'bicycle_rental') and tags.get('bicycle_rental') != 'shop' \
         and not tags.get('shop')
+
+
+def apart(a, b):
+    """True when one of two tag sets is a city-bike station and the other isn't: a station is named
+    after its street or square, so it would join any venue named the same (Paris, 21 Dec)."""
+    return search_only(a) != search_only(b)
 
 
 def unnamed(tags):
@@ -116,6 +126,8 @@ def unnamed(tags):
 
 def is_venue(tags):
     p = primary(tags)
+    if p == ('amenity', 'bicycle_rental') and (tags or {}).get('bicycle_rental') in DOCKLESS:
+        return False
     return bool(p) and p[1] not in NOT_VENUE.get(p[0], ())
 
 

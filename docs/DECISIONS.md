@@ -403,8 +403,16 @@ on the map. There are too many in some cities so they crowd the map".
   `shop` tag) are businesses and pin like any other.
 - **Names:** an unnamed station takes its network's name ("Helsinki City
   Bikes"), else "City bikes".
-- **Merging:** a station never joins a place of another kind, so a
-  "Kamppi" station stays apart from Kamppi shopping centre.
+- **Merging:** a station links only with another station, so a
+  "Kamppi" station stays apart from Kamppi shopping centre. (Until 22 Dec
+  the rule only kept apart places whose kinds were both known, and in
+  Paris about 10,000 stations took in venues named after the same street,
+  "Hôtel Charles V" among them, which then lost their pins.)
+- **From OSM only:** AllThePlaces' bike-share feeds (GBFS) list every
+  dockless parking zone of Dott, Voi and Lime as a station, 17,000 in
+  Paris, so they're left out; so are OSM's dockless zones
+  (`bicycle_rental=dropoff_point` or `free_floating`). Paris keeps about
+  1,100 stations, nearly all Vélib'.
 - **Crawl:** stations are never crawled.
 - **Later:** a map layer off by default, with car parks (D21), once the
   apps have a category checklist.
