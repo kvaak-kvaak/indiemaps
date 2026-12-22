@@ -30,8 +30,9 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    # Geofabrik serves runners at about 1-2 MB/s: the six national extracts outside Britain took 44
-    # minutes on 12 Dec (Norway 15), and the weekly build re-cuts every box.
+    # Geofabrik serves runners at a few hundred kB/s to 2 MB/s: the extracts took 44 minutes on 12 Dec
+    # and over 2 hours on 14 Dec (Belgium 55). Three download at once and none starts after 70
+    # minutes; the extracts job tries the rest from another runner.
     timeout-minutes: 120
     outputs:
       areas: ${{ steps.plan.outputs.areas }}
@@ -107,7 +108,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.osm_missing != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     outputs:
       osm_key: ${{ steps.retry.outputs.osm_key }}
     steps:
@@ -339,8 +340,11 @@ jobs:
           JOBS: ${{ toJSON(needs) }}
         run: |
           failed=$(jq -r 'to_entries[] | select(.value.result == "failure") | .key' <<< "$JOBS" | paste -sd, -)
+          # A job past its time limit ends 'cancelled', not 'failure' (prepare, 14 Dec: no issue was opened).
+          stopped=$(jq -r 'to_entries[] | select(.value.result == "cancelled") | .key' <<< "$JOBS" | paste -sd, -)
           {
             [ -n "$failed" ] && echo "Jobs that failed: $failed."
+            [ -n "$stopped" ] && echo "Jobs stopped before the end (time limit, or cancelled by hand): $stopped."
             [ -s problems/problems.md ] && { echo; cat problems/problems.md; }
           } > body.md
           num=$(gh issue list -R "$REPO" --state open --label automation --json number --jq '.[0].number // empty')

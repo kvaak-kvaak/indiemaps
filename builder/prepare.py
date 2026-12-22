@@ -57,43 +57,69 @@ def fetch(cache):
         except Exception:
             traceback.print_exc()
             print(f'{what}: failed here; the area jobs will try again', flush=True)
-    missing = boxes(regions, cache)
+    missing = boxes(regions, cache, budget_min=70)
     output('osm_missing', ' '.join(missing))
     output('osm_key', osm_key(cache))
 
 
-def boxes(regions, cache, only=None):
+def boxes(regions, cache, only=None, budget_min=None, workers=3):
     """Cut the box of every area whose extracts Geofabrik has updated since its box was cut, from
-    fresh downloads; returns the extracts that could not be downloaded. Only `only` when given."""
+    fresh downloads; returns the extracts that could not be downloaded. Only `only` when given.
+
+    Geofabrik serves runners at a few hundred kB/s to 2 MB/s a connection (Belgium took 55 minutes on
+    14 Dec and the job ran out of time), so three extracts download at once. None starts after
+    budget_min minutes: those are left to the second runner (the extracts job) or the last good box."""
+    import concurrent.futures
+    import threading
+    import time
     from builder.sources import osm
+    start = time.monotonic()
     names = sorted({x for r in regions for x in r['geofabrik']} & set(only or [x for r in regions for x in r['geofabrik']]))
     published = {ex: osm.published(ex) for ex in names}
     stale = [r for r in regions if set(r['geofabrik']) & set(names) and not osm.box_current(r, cache, published)]
     wanted = sorted({x for r in stale for x in r['geofabrik']})
     print(f'OSM: {len(regions) - len(stale)} area boxes current; {len(stale)} to cut from {wanted or "nothing"}', flush=True)
-    failed, got = {}, {}
-    # One extract at a time, deleted once its areas are cut: a country's file can pass 1 GB.
-    for ex in wanted:
+    failed, lock = {}, threading.Lock()
+
+    def one(ex):
+        if budget_min is not None and time.monotonic() - start > budget_min * 60:
+            with lock:
+                failed[ex] = f'not started within {budget_min} minutes'
+            return
+        t0, got, fail = time.monotonic(), {}, {}
         try:
-            got.update(osm.geofabrik(dict(geofabrik=[ex]), cache, failed, False))
+            got = osm.geofabrik(dict(geofabrik=[ex]), cache, fail, False)
         except Exception as err:
             traceback.print_exc()
-            failed[ex] = str(err)
+            fail[ex] = str(err)
         if ex not in got:
-            continue
+            with lock:
+                failed.update(fail or {ex: 'no file'})
+            return
         records = {ex: osm.record(ex, *got[ex])}
         done = [r for r in stale if r['geofabrik'] == [ex]]
         for r in done:
             osm.cut_box(r, got, records, cache)
-        print(f'{ex}: cut {[r["id"] for r in done]}', flush=True)
+        print(f'{ex}: cut {[r["id"] for r in done]} in {(time.monotonic() - t0) / 60:.0f} min', flush=True)
+        # One file at a time per worker, deleted once its areas are cut: a country's file can pass 1 GB.
         got[ex][0].unlink()
-        del got[ex]
+
+    # The largest first, so the slow ones don't start last.
+    order = sorted(wanted, key=lambda ex: -SIZE_HINT.get(ex, 0))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(one, order))
     # An area over more than one extract (none yet) would need them together; it then falls back.
     multi = [r['id'] for r in stale if len(r['geofabrik']) > 1]
     if multi:
         print(f'OSM: areas over several extracts are not cut here: {multi}', flush=True)
     print('Geofabrik failures:', failed or 'none', flush=True)
     return sorted(failed)
+
+
+# Rough sizes in MB (Geofabrik, Dec 2026), only to order the downloads.
+SIZE_HINT = {'europe/norway': 1300, 'europe/sweden': 700, 'europe/finland': 650, 'europe/belgium': 650,
+             'europe/united-kingdom/england/greater-london': 120, 'europe/france/ile-de-france': 330,
+             'europe/ireland-and-northern-ireland': 300, 'europe/united-kingdom/england/essex': 60}
 
 
 def osm_key(cache):
@@ -111,7 +137,7 @@ def extracts(cache):
     regions = regions_for(json.loads(os.environ['AREAS']))
     wanted = (os.environ.get('MISSING') or '').split()
     for attempt in range(3):
-        wanted = boxes(regions, cache, only=wanted)
+        wanted = boxes(regions, cache, only=wanted, budget_min=50)
         print(f'Round {attempt + 1}: still missing {wanted or "nothing"}', flush=True)
         if not wanted:
             break
