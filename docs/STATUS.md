@@ -79,7 +79,18 @@
   premises, 3,268 linked, 205 Overture listings confirmed, pinned
   51,918 -> 52,408. The chain lists' first Actions run (49172391256):
   Helsinki +58, Espoo +24, Vantaa +17 pinned.
-- Ireland's company register (D25) first runs in the Monday build.
+- Ireland's company register (D25) first ran in the build of 21 Dec.
+- The weekly build of 14 Dec published nothing: the map downloads ran
+  past prepare's 2 hours (Belgium 55 minutes) and no alert was opened.
+  Since 22 Dec three extracts download at once, the rest go to a second
+  runner, and a timed-out job opens the alert.
+- The build of 21 Dec took in AllThePlaces' bike-share feeds as city-bike
+  stations (D26): 18,186 in Paris, mostly scooter parking zones, and
+  about 10,000 swallowed venues named after the same street. Fixed 22 Dec
+  (stations from OSM only, linked only with stations); a full rebuild
+  was queued the same day. Areas whose search records fall more than 10%
+  (Paris 15%, Brussels likely more) are held back by the guard until the
+  user accepts them.
 - The crawl gets 90 minutes a run (was 60), so Paris finishes its third.
 
 **Next:**
