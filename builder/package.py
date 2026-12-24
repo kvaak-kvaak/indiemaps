@@ -31,6 +31,10 @@ GROUP_WORDS = [(('hotel', 'hostel', 'guest_house'), 'lodging'),
                (('gym', 'fitness', 'sports', 'swimming'), 'sport'), (('fuel', 'charging_station'), 'fuel')]
 FOOD = {'restaurant', 'cafe', 'fast_food', 'pub', 'bar', 'ice_cream', 'food_court', 'biergarten', 'nightclub'}
 LANDMARK = {'hospital', 'university', 'museum', 'aerodrome', 'station'}
+# Rarely what someone looks at a map for; offices count as these too (D28).
+MINOR = {'left_luggage', 'photo_booth', 'bureau_de_change', 'studio', 'social_facility', 'car_rental', 'place',
+         'memorial', 'toilets', 'atm', 'bicycle_rental', 'charging_station'}
+REPEAT = .25  # what each further place of the same group loses within a cell
 
 
 def category(p):
@@ -78,7 +82,7 @@ def feature(p):
     c, g, pos = category(p), group(p), p['position']
     landmark = int(c in LANDMARK)
     props = dict(id=p['id'], name=p['name'] or 'Unnamed place', **{'class': c.replace('_', ' ').capitalize()}, group=g,
-                 icon='vela-poi-' + g, prominence=6 if landmark else 3, landmark=landmark, tenant=0, mark=0,
+                 icon='vela-poi-' + g, prominence=importance(p), landmark=landmark, tenant=0, mark=0,
                  src='overture', origin=pos['source'])
     for dest, src in (('brand', 'brand'), ('addr', 'address'), ('loc', 'postcode'), ('website', 'website'),
                       ('phone', 'phone'), ('hours', 'opening_hours')):
@@ -91,22 +95,47 @@ def feature(p):
     return dict(type='Feature', geometry=dict(type='Point', coordinates=[pos['lon'], pos['lat']]), properties=props)
 
 
+def importance(p):
+    """How early a pin should show (D28): what kind of place it is, then how much is known about it."""
+    c, key = category(p), (C.primary(p['tags']) or ('',))[0]
+    if c in LANDMARK:
+        score = 5
+    elif key == 'office' or c in MINOR:
+        score = 0
+    else:
+        score = dict(food=3, culture=3, shop=2.25, lodging=2.25, park=2).get(group(p), 1.5)
+    score += .5 * bool(value(p, 'opening_hours')) + .5 * bool(value(p, 'website')) + .25 * bool(value(p, 'phone'))
+    score += .5 * bool(p['tags'].get('wikidata'))
+    badge = ((p.get('enrichment') or {}).get('scores') or {}).get('wilson') or 0
+    return score + (1.5 if badge >= 90 else 1 if badge >= 80 else .5 if badge >= 65 else 0)
+
+
 def rank(features):
-    """Per-cell ranks at four sizes decide each pin's minimum zoom (Fresh's rule)."""
+    """Per-cell ranks at four sizes decide each pin's minimum zoom (Fresh's rule, limits from D28).
+
+    Within a cell the most important place comes first, but each further place of one group counts a
+    little less, so a street of restaurants still shows its shops and theatres. Returned most
+    important first: the map keeps the earlier of two pins that would overlap."""
     for key, size in (('frank', .0009), ('rank', .0036), ('crank', .0144), ('xrank', .058)):
-        cells = collections.defaultdict(list)
+        cells = collections.defaultdict(lambda: collections.defaultdict(list))
         for f in features:
             lng, lat = f['geometry']['coordinates']
-            cells[(math.floor(lat / size), math.floor(lng * math.cos(math.radians(lat)) / size))].append(f)
-        for rows in cells.values():
-            rows.sort(key=lambda f: (-f['properties']['landmark'], -f['properties']['prominence'], f['properties']['id']))
-            for n, f in enumerate(rows, 1):
+            cell = (math.floor(lat / size), math.floor(lng * math.cos(math.radians(lat)) / size))
+            cells[cell][f['properties']['group']].append(f)
+        for groups in cells.values():
+            turns = []
+            for rows in groups.values():
+                rows.sort(key=lambda f: (-f['properties']['prominence'], f['properties']['id']))
+                turns += [(n * REPEAT - f['properties']['prominence'], f['properties']['id'], f)
+                          for n, f in enumerate(rows)]
+            for n, (_, _, f) in enumerate(sorted(turns, key=lambda t: t[:2]), 1):
                 f['properties'][key] = n
     for f in features:
         p = f['properties']
-        z = 12 if p['landmark'] and p['xrank'] <= 3 else 14 if p['crank'] <= 2 else 15 if p['rank'] <= 3 else 16 if p['rank'] <= 12 else 17
+        z = 12 if p['landmark'] and p['xrank'] <= 3 else 14 if p['crank'] <= 8 else 15 if p['rank'] <= 8 \
+            else 16 if p['rank'] <= 24 or p['frank'] <= 2 else 17
         f['tippecanoe'] = {'minzoom': z}
-    return features
+    return sorted(features, key=lambda f: (f['tippecanoe']['minzoom'], -f['properties']['prominence'], f['properties']['id']))
 
 
 def details(p):
@@ -207,7 +236,7 @@ def pmtiles(features, path):
     """Tile with tippecanoe; then decode the deepest zoom and prove every pin and property survived."""
     src = path.with_suffix('.geojsonl')
     src.write_text(''.join(json.dumps(f, ensure_ascii=False, separators=(',', ':')) + '\n' for f in features))
-    subprocess.run(['tippecanoe', '-q', '-o', str(path), '-l', 'places', '-f', '-P', '-Z11', '-z17',
+    subprocess.run(['tippecanoe', '-q', '-o', str(path), '-l', 'places', '-f', '-pi', '-Z11', '-z17',
                     '--no-feature-limit', '--no-tile-size-limit', str(src)], check=True)
     text = subprocess.check_output(['tippecanoe-decode', '-Z17', '-z17', str(path)], text=True)
     seen, worst = set(), 0.0

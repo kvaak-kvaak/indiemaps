@@ -442,3 +442,23 @@ release asset.
   of reviews.
 - **Southend** (build 44's inputs): 625 rows in the box, 367 places
   enriched, 185 with a badge; pins and answer key unchanged.
+
+**D28 (24 Dec 2026). Pins show by importance, and more of them sooner.**
+The user found the map sparse next to Vela's. The places were there: of
+2,803 pins in Soho and Mayfair, 39 showed at zoom 15 and 141 at zoom 16.
+Each cell of about 400 m let in 3 and 12, and since nearly every place had
+the same prominence, its id decided which.
+- **Importance:** the kind of place (landmarks, then food and culture,
+  shops and hotels, the rest; offices, luggage stores, toilets and the
+  like last), plus hours, website, phone, Wikidata and the badge (D7).
+  It is written as `prominence`.
+- **Mix:** each further place of one group in a cell counts a little less,
+  so food doesn't crowd out everything else.
+- **Limits:** 8 per cell of about 400 m at zoom 15; 24, or 2 per 100 m, at
+  zoom 16; 8 per 1.6 km at zoom 14. Zoom 17 has every pin, as before.
+- **Order:** tiles keep the most important first (`-pi` instead of `-P`),
+  so the app keeps that one when two pins overlap.
+- **Result** on build 48's places: Soho and Mayfair 84 at zoom 15 and 414
+  at zoom 16 (Vela 86 and 253); Southend centre 97 and 259 (Vela 86 and
+  230). Westminster's tiles grow from 1.7 to 2.1 MB. Which places are
+  pinned does not change.
